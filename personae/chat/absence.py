@@ -120,6 +120,10 @@ class Absence:
     def note_unread(self, session_id: str, now: datetime) -> None:
         self._unread.setdefault(session_id, now)
 
+    def forget_unread(self, session_id: str) -> None:
+        """这个聊天正在当场处理，回来后不必再看一遍。"""
+        self._unread.pop(session_id, None)
+
     # ------------------------------------------------ 回来以后
 
     async def _look_at(self, session_id: str, since: datetime, now: datetime) -> None:

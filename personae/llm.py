@@ -85,8 +85,12 @@ class HostModels:
         raise ModelError(f"{step} 两次都没有给出合格的结果：{'；'.join(problems)}")
 
     async def _generate(self, step: Step, messages: List[Dict[str, str]], temperature: Optional[float]) -> str:
-        result = await self._ctx.llm.generate(
-            prompt=messages, model=self._route(step), temperature=temperature, timeout_ms=_TIMEOUT_MS)
+        try:
+            result = await self._ctx.llm.generate(
+                prompt=messages, model=self._route(step), temperature=temperature, timeout_ms=_TIMEOUT_MS)
+        except Exception as error:
+            # 超时、断线等传输错误与“模型没答好”同样处理：由调用方决定重试还是照草稿过。
+            raise ModelError(f"{step} 没能调用模型：{error or type(error).__name__}") from error
         if not result.get("success"):
             raise ModelError(f"{step} 调用模型失败：{result.get('error') or result.get('response') or '未知原因'}")
         text = str(result.get("response") or "")

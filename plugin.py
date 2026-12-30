@@ -248,9 +248,10 @@ class PersonaePlugin(MaiBotPlugin):
             return _said("你接下来几个小时本来就没有要紧的安排，可以继续聊。")
         block: Block = result.block
         if away:
-            # 立刻结束“不在”的状态。未读会马上重新递给规划器，这时就能回复了。
+            # 立刻结束“不在”的状态，这一轮接下来就能回复。
+            self._absence.forget_unread(stream_id)
             await self._engine.tick()
-            return _said(f"手机一直在震，你放下「{block.title}」去看了。先结束这一轮，马上就能回复对方。")
+            return _said(f"手机一直在震，你放下「{block.title}」去看了。现在可以回复对方，先回应最要紧的那句话。")
         company = "、".join(friend.name for item in block.company
                            if (friend := self._store.get(Friend, item)) is not None)
         again = "" if result.first_time else "这件事你已经决定过了，不再改。"

@@ -66,7 +66,7 @@ async def test_emergency_gets_through_while_away(plugin):
     assert not ignored["success"] and life.absence.closed
     heard = await plugin.ask_to_stay(urgency=3, about="current", stream_id="private-1")
     assert heard["success"] and not life.absence.closed and not life.host.rules
-    assert [item["stream_id"] for item in life.host.triggers] == ["private-1"], "马上把未读递回去"
+    assert life.host.triggers == [], "当场就回，不再作为未读递一遍"
     assert (await plugin.on_replyer_request(**REPLYER))["action"] == "continue"
 
 
