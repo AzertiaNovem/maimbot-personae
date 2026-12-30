@@ -6,7 +6,7 @@ from typing import Callable, List, Optional, Tuple
 from ..jobs import Progress
 from ..llm import Models
 from ..models import Dossier, Friend, FriendSketch, LifeOutline, Persona, YearRecord
-from ..prompts import HOUSE_RULES, JSON_ONLY, bullet, dossier_text
+from ..prompts import HOUSE_RULES, JSON_ONLY, bullet, dossier_facts, dossier_text
 from ..store import Store
 
 MAX_RECORDS = 60
@@ -94,7 +94,7 @@ class Builder:
         birth_year = dossier.birth().year
         system = f"""为一个角色规划从 {birth_year} 年到 {today.year} 年的人生纲要，之后会据此逐年展开。
 - chapters：3 到 10 个阶段，首尾相接、不重叠，从 {birth_year} 年起到 {today.year} 年止。每段写清主题、地点和要点。
-- 作者写明的转折必须放在对应年份。阶段之间要有因果，但不要让一切都服务于某个主题；留出走岔的路和不了了之的事。
+- 作者写明的转折和说过的事实必须放在对应年份，没写年份的安排到最合理的时候。阶段之间要有因果，但不要让一切都服务于某个主题；留出走岔的路和不了了之的事。
 - threads：2 到 5 条贯穿多年的线索，例如一件旧物、一段断了又续的关系、一个反复失败的尝试。
 - friends：恰好 {dossier.friend_count} 位现在仍有往来的朋友。先满足作者的要求，其余的人在年龄、性格、相识方式上彼此拉开差距，
   不要全是同学。channel 填 online（主要在网上）、offline（主要当面）或 both。住在别的城市、见面要专程出行的，needs_travel 填 true。
@@ -104,7 +104,7 @@ class Builder:
 格式：{{"chapters": [{{"start_year": 0, "end_year": 0, "theme": "", "place": "", "key_points": [""]}}],
 "threads": [""],
 "friends": [{{"name": "", "met_year": 0, "channel": "both", "city": "", "needs_travel": false, "sketch": "是谁、怎么认识、为什么留了下来"}}]}}"""
-        user = f"{dossier_text(dossier, today)}\n作者对朋友的要求：{dossier.friend_wishes or '没有特别要求'}"
+        user = f"{dossier_text(dossier, today)}\n作者说过的事实：\n{dossier_facts(dossier)}\n作者对朋友的要求：{dossier.friend_wishes or '没有特别要求'}"
 
         def check(outline: LifeOutline) -> List[str]:
             problems: List[str] = []
@@ -147,6 +147,8 @@ class Builder:
 字段：gender, age_note, occupation, personality, how_met, getting_along, relation, closeness（整数）, appearance, speech, shared_memories"""
         user = f"""角色：
 {dossier_text(dossier, today)}
+作者说过的事实（与这位朋友有关的必须写进来）：
+{dossier_facts(dossier)}
 
 人生纲要：
 {bullet(f"{c.start_year}–{c.end_year} {c.theme}（{c.place}）" for c in (outline.chapters if outline else []))}
@@ -203,6 +205,7 @@ class Builder:
   underwent 是落到它头上的事；people 是在场的人；feeling 是当时的感受；detail 是一个多年后仍记得的细节。
 - 大事不必每年都有。多数年份由小事撑起来，小事也要有头有尾。
 - open_threads：到年底还没有着落的事，0 到 3 条。上一年留下的线索，这一年可以推进、可以搁置，也可以突然了结。
+- 作者说过的事实里，属于{'这一年' if single else '这一段'}的必须写进来，细节照原样；不属于的不要提前或重复写。
 - 认识新朋友的那一年，要写到相识的经过，与朋友资料一致；还没认识的朋友不得出现。
 {early}{current}
 {HOUSE_RULES}
@@ -211,6 +214,8 @@ class Builder:
         met_now = [friend.name for friend in friends if span[0] <= friend.met_year <= span[1]]
         user = f"""角色：
 {dossier_text(dossier, today)}
+作者说过的事实：
+{dossier_facts(dossier)}
 
 所处阶段：{chapter.start_year}–{chapter.end_year} {chapter.theme}（{chapter.place}）
 {bullet(chapter.key_points)}

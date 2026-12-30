@@ -7,7 +7,9 @@ from pydantic import Field
 
 from .chat.injection import current_block
 from .genesis.builder import Builder
-from .genesis.interview import CORE_QUESTIONS, ask_follow_ups, compose_dossier, missing_answers, validate_birth
+from .genesis.interview import (
+    CORE_QUESTIONS, ask_next, collect_facts, compose_dossier, missing_answers, validate_birth,
+)
 from .jobs import Jobs, Progress
 from .life.clock import LifeClock
 from .life.engine import LifeEngine
@@ -27,14 +29,28 @@ class PersonaRef(Loose):
     persona_id: str
 
 
+class Reply(Loose):
+    index: int = Field(ge=0)
+    answer: str
+
+
 class InterviewSave(PersonaRef):
+    """追问只送来改动过的回答：访谈没有长度上限，而单次请求有 64 KiB 的限制。"""
+
     label: str = ""
     answers: Dict[str, str] = Field(default_factory=dict)
-    follow_ups: List[FollowUp] = Field(default_factory=list)
+    replies: List[Reply] = Field(default_factory=list)
+
+
+class NextQuestions(PersonaRef):
+    insist: bool = False
 
 
 class DossierSave(PersonaRef):
+    """facts 单独送、只在改过时送：长访谈的事实可能很多，不必每次保存都带上。"""
+
     dossier: Dossier
+    facts: Optional[List[str]] = None
     approve: bool = False
 
 
@@ -141,6 +157,8 @@ class PageService:
             "questions": CORE_QUESTIONS, "label": persona.label, "answers": persona.answers,
             "host_persona": persona.host_persona, "status": persona.status,
             "follow_ups": [item.model_dump() for item in persona.follow_ups],
+            "interview_over": persona.interview_over, "interview_note": persona.interview_note,
+            "writing_started": self._writing_started(persona_id),
             "dossier": persona.dossier.model_dump() if persona.dossier else None,
             "dossier_approved": persona.dossier_approved, "job": self._jobs.status(persona_id),
         }
@@ -150,33 +168,51 @@ class PageService:
         persona = self._idle(data.persona_id)
         persona.label = data.label or data.answers.get("name", "") or persona.label
         persona.answers = data.answers
-        persona.follow_ups = data.follow_ups
+        for reply in data.replies:
+            if reply.index >= len(persona.follow_ups):
+                raise ValueError("这个问题已经不在了，请刷新页面")
+            persona.follow_ups[reply.index].answer = reply.answer
         self._store.put(persona)
         return {"ok": True}
 
-    def start_follow_ups(self, payload: str) -> Dict[str, Any]:
-        persona = self._idle(PersonaRef.model_validate_json(payload).persona_id)
+    def _writing_started(self, persona_id: str) -> bool:
+        return self._builder.outline(persona_id) is not None
+
+    def _still_interviewing(self, persona_id: str) -> Persona:
+        persona = self._idle(persona_id)
+        if self._writing_started(persona_id):
+            raise ValueError("履历已经按现在的档案写下去了。想补充设定，请直接改档案、年表或朋友")
         self._require_answers(persona)
+        return persona
+
+    def start_follow_ups(self, payload: str) -> Dict[str, Any]:
+        """问下一轮。没有轮数上限，停在哪里由采访者或作者决定。"""
+        data = NextQuestions.model_validate_json(payload)
+        persona = self._still_interviewing(data.persona_id)
 
         async def body(progress: Progress) -> None:
-            progress.report("读你的回答，想几个追问", 0, 1)
-            questions = await ask_follow_ups(self._models, persona.answers, persona.host_persona)
+            progress.report("读你的回答，想接下来问什么", 0, 1)
+            result = await ask_next(self._models, persona.answers, persona.follow_ups, persona.host_persona, data.insist)
             fresh = self._store.need(Persona, persona.id)
-            answered = [item for item in fresh.follow_ups if item.answer.strip()]
-            fresh.follow_ups = answered + questions
+            number = fresh.follow_ups[-1].round + 1 if fresh.follow_ups else 1
+            fresh.interview_over, fresh.interview_note = result.enough, result.note
+            if not result.enough:
+                fresh.follow_ups += [FollowUp(question=question, round=number) for question in result.questions]
             self._store.put(fresh)
-            progress.report("追问准备好了", 1, 1)
+            progress.report("想好了", 1, 1)
 
-        return self._jobs.start(persona.id, "follow_ups", "准备追问", body)
+        return self._jobs.start(persona.id, "follow_ups", "访谈", body)
 
     def start_dossier(self, payload: str) -> Dict[str, Any]:
-        persona = self._idle(PersonaRef.model_validate_json(payload).persona_id)
-        self._require_answers(persona)
+        persona = self._still_interviewing(PersonaRef.model_validate_json(payload).persona_id)
 
         async def body(progress: Progress) -> None:
             progress.report("整理角色档案", 0, 1)
             dossier = await compose_dossier(self._models, persona.answers, persona.follow_ups, persona.host_persona,
                                             self._today())
+            dossier.facts = await collect_facts(
+                self._models, persona.answers, persona.follow_ups,
+                lambda done, total: progress.report("记下你说过的每件事", done + 1, total + 1))
             fresh = self._store.need(Persona, persona.id)
             fresh.dossier, fresh.dossier_approved = dossier, False
             self._store.put(fresh)
@@ -199,7 +235,9 @@ class PageService:
         written = bool(self._store.all(YearRecord, persona.id))
         if written and persona.dossier is not None and data.dossier.birth_date != persona.dossier.birth_date:
             raise ValueError("履历已经按原来的生日写好，不能再改生日；需要的话请新建一个角色")
+        kept = persona.dossier.facts if persona.dossier is not None else []
         persona.dossier = data.dossier
+        persona.dossier.facts = [fact for fact in data.facts if fact] if data.facts is not None else kept
         persona.dossier_approved = persona.dossier_approved or data.approve
         self._store.put(persona)
         return {"ok": True}

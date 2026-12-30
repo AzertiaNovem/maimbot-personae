@@ -48,7 +48,7 @@ async def test_problems_are_sent_back_once_and_named():
     assert (await ask(ctx)).title == "够长了"
     retry = ctx.requests[1][0]
     assert [item["role"] for item in retry] == ["system", "user", "assistant", "user"] and "title" in retry[-1]["content"]
-    assert ctx.requests[0][1]["model"] == "task-weaver" and ctx.requests[0][1]["timeout_ms"] > 30000
+    assert ctx.requests[0][1]["model"] == "task-weaver" and ctx.requests[0][1]["timeout_ms"] >= 30 * 60_000, "不能比用户在 MaiBot 里调高的硬超时更早放弃"
 
 
 async def test_custom_check_and_giving_up():
