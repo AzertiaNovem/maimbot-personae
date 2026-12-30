@@ -15,7 +15,8 @@ Check = Callable[[Any], List[str]]
 
 logger = logging.getLogger("plugin.azertianovem.maimbot-personae")
 
-_TIMEOUT_MS = 240_000
+# 一次回答该等多久由 MaiBot 的“硬超时”决定，用户可以为慢模型调高；这里只防止连接断了还永远等下去。
+_TIMEOUT_MS = 30 * 60_000
 _FENCE = re.compile(r"```(?:json)?\s*(.*?)```", re.S)
 _THINK = re.compile(r"<think>.*?</think>", re.S)
 
