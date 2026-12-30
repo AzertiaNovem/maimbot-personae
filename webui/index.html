@@ -1,0 +1,513 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>人间履历</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 20px; line-height: 1.65; font-size: 14px; }
+  h2, h3, h4, p { margin: 0; }
+  h2 { font-size: 18px; font-family: var(--maibot-font-display); text-wrap: balance; }
+  h3 { font-size: 15px; }
+  button, input, select, textarea { font: inherit; }
+  textarea { resize: vertical; min-height: 64px; line-height: 1.6; }
+  [hidden] { display: none !important; }
+  .muted { color: var(--maibot-muted); }
+  .small { font-size: 12.5px; }
+  .stack { display: grid; gap: 14px; min-width: 0; align-content: start; }
+  .tight { display: grid; gap: 6px; min-width: 0; align-content: start; }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  .row > .grow { flex: 1 1 200px; min-width: 0; }
+  .between { justify-content: space-between; }
+  .prose { white-space: pre-wrap; overflow-wrap: anywhere; max-width: 70ch; }
+  .panel { padding: 16px; border: 1px solid var(--maibot-border); border-radius: var(--maibot-radius); background: var(--maibot-surface); min-width: 0; }
+  .notice { padding: 10px 14px; border-left: 3px solid var(--maibot-primary); background: var(--maibot-soft); border-radius: 4px; }
+  .notice.bad { border-color: var(--maibot-danger); }
+  .maibot-input, .maibot-select { width: 100%; }
+  label.field { display: grid; gap: 4px; }
+  label.field > span { font-weight: 600; }
+  .fields { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); }
+  .fields > .wide { grid-column: 1 / -1; }
+
+  .top { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin-bottom: 14px; }
+  .top select { width: auto; min-width: 180px; }
+  nav { display: flex; gap: 2px; overflow-x: auto; border-bottom: 1px solid var(--maibot-border); margin-bottom: 18px; }
+  nav button { border: 0; background: none; color: var(--maibot-muted); padding: 9px 14px; cursor: pointer; white-space: nowrap; border-bottom: 2px solid transparent; }
+  nav button[aria-selected="true"] { color: var(--maibot-foreground); font-weight: 600; border-color: var(--maibot-primary); }
+  nav button:disabled { opacity: .45; cursor: default; }
+  nav button:focus-visible, .open:focus-visible { outline: 2px solid var(--maibot-primary); outline-offset: -2px; }
+
+  .bar { height: 6px; border-radius: 3px; background: var(--maibot-soft); overflow: hidden; }
+  .bar > i { display: block; height: 100%; background: var(--maibot-primary); transition: width .4s; }
+
+  /* 年表：左边是年份，像账簿的边栏 */
+  .ledger { display: grid; }
+  .ledger > article { display: grid; grid-template-columns: 92px minmax(0, 1fr); gap: 16px; padding: 14px 0; border-top: 1px solid var(--maibot-border); }
+  .ledger > article:first-child { border-top: 0; }
+  .year { font-family: var(--maibot-font-display); font-size: 21px; line-height: 1.2; font-variant-numeric: tabular-nums; }
+  .open { border: 0; background: none; color: inherit; padding: 0; text-align: left; cursor: pointer; font-weight: 600; font-size: 15px; }
+  .moment { display: grid; grid-template-columns: 74px minmax(0, 1fr); gap: 12px; padding: 8px 0; }
+  .chapter { padding: 18px 0 6px; font-weight: 600; color: var(--maibot-muted); }
+
+  .grid { display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); }
+
+  /* 今天：时间轴，未到的部分用虚线 */
+  .day > li { display: grid; grid-template-columns: 116px minmax(0, 1fr); gap: 14px; padding: 0 0 16px; }
+  .day { list-style: none; margin: 0; padding: 0; }
+  .day time { white-space: nowrap; font-variant-numeric: tabular-nums; color: var(--maibot-muted); }
+  .day .what { border-left: 2px solid var(--maibot-border); padding-left: 16px; }
+  .day .sketched .what { border-left-style: dashed; }
+  .day .sketched { color: var(--maibot-muted); }
+  .day .now .what { border-left-color: var(--maibot-primary); }
+  .day .gone .title { text-decoration: line-through; }
+
+  .slips { display: flex; gap: 8px; flex-wrap: wrap; }
+  .slip { flex: 1 1 150px; border: 1px solid var(--maibot-border); border-radius: 6px; padding: 9px 11px; background: var(--maibot-soft); min-width: 0; }
+  .slip b { display: block; }
+  .slip.turned b::after { content: "　逆位"; font-weight: 400; color: var(--maibot-muted); }
+  .photos { display: flex; gap: 10px; flex-wrap: wrap; }
+  figure { margin: 0; width: 180px; }
+  figure img, figure .blank { display: block; width: 180px; height: 135px; object-fit: cover; border-radius: 6px; background: var(--maibot-soft); }
+  figure .blank { display: grid; place-items: center; padding: 8px; text-align: center; }
+  #toast { position: sticky; bottom: 12px; margin-top: 16px; }
+  @media (max-width: 560px) {
+    body { padding: 14px; }
+    .ledger > article { grid-template-columns: 1fr; gap: 4px; }
+    .day > li { grid-template-columns: 1fr; gap: 2px; }
+  }
+  @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+</head>
+<body class="maibot-page">
+<header class="top" id="top"></header>
+<div id="alerts" class="stack"></div>
+<nav id="tabs" role="tablist"></nav>
+<main id="view"></main>
+<div id="toast" role="status" class="notice" hidden></div>
+
+<script type="module">
+// ---------------------------------------------------------------- 小工具
+
+/** 建节点。文字一律走 textContent：内容来自模型和用户，不能当 HTML 解析。 */
+function h(tag, props, ...children) {
+  const node = document.createElement(tag);
+  for (const [key, value] of Object.entries(props || {})) {
+    if (value === undefined || value === null || value === false) continue;
+    if (key.startsWith('on')) node.addEventListener(key.slice(2), value);
+    else if (key === 'value' || key === 'checked') node[key] = value;
+    else node.setAttribute(key, value === true ? '' : value);
+  }
+  node.append(...children.flat(3).filter(child => child !== null && child !== undefined && child !== false && child !== ''));
+  return node;
+}
+const $ = selector => document.querySelector(selector);
+/** 换掉节点内容，略过条件不成立时留下的空值。 */
+const put = (node, ...children) => node.replaceChildren(...children.flat(3).filter(child => child !== null && child !== undefined && child !== false && child !== ''));
+const button = (label, onclick, style, extra) => h('button', {type: 'button', class: `maibot-button ${style || ''}`, onclick, ...extra}, label);
+const badge = text => h('span', {class: 'maibot-badge'}, text);
+const lines = text => text.split('\n').map(line => line.trim()).filter(Boolean);
+
+let toastTimer = 0;
+function toast(message, bad) {
+  const node = $('#toast');
+  node.textContent = message;
+  node.classList.toggle('bad', Boolean(bad));
+  node.hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { node.hidden = true; }, bad ? 9000 : 3500);
+}
+
+// 宿主限制每个插件同时最多两个页面请求，这里排队逐个发。
+let queue = Promise.resolve();
+function call(kind, alias, args) {
+  // 宿主会把插件抛出的异常换成笼统的提示，因此能让用户看懂的问题走 problem 字段。
+  const result = queue.then(() => maibot[kind](alias, args)).then(value => {
+    if (value && value.problem) throw new Error(value.problem);
+    return value;
+  });
+  queue = result.catch(() => {});
+  return result;
+}
+const query = (alias, args) => call('query', alias, args);
+const act = (alias, body) => call('action', alias, body === undefined ? undefined : {payload: JSON.stringify({persona_id: state.id, ...body})});
+
+/** 按钮统一写法：执行期间禁用，失败时把原因说出来。 */
+const doing = work => async event => {
+  const target = event.currentTarget;
+  target.disabled = true;
+  try { await work(); } catch (error) { if (error.message) toast(error.message, true); } finally { target.disabled = false; }
+};
+
+function field(label, control, {hint, wide} = {}) {
+  return h('label', {class: `field ${wide ? 'wide' : ''}`}, h('span', {}, label), control, hint && h('small', {class: 'muted'}, hint));
+}
+const input = (value, props) => h('input', {class: 'maibot-input', value: value ?? '', ...props});
+const area = (value, props) => h('textarea', {class: 'maibot-input', value: value ?? '', rows: 3, ...props});
+const select = (value, options, props) => h('select', {class: 'maibot-select', ...props},
+  Object.entries(options).map(([key, label]) => h('option', {value: key, selected: key === value}, label)));
+
+// ---------------------------------------------------------------- 状态与导航
+
+const TABS = {interview: '访谈', timeline: '年表', friends: '朋友', today: '今天', events: '见闻', plans: '计划'};
+const state = {overview: null, id: '', tab: 'interview', page: 0, ticket: 0};
+let poll = 0;
+
+const current = () => state.overview.personas.find(item => item.id === state.id);
+const running = job => job && job.status === 'running';
+
+async function refreshOverview() {
+  state.overview = await query('overview');
+  if (!current()) state.id = state.overview.active_id || (state.overview.personas.at(-1) || {}).id || '';
+  drawTop();
+}
+
+function drawTop() {
+  const {personas, active_id: active, conflicts, life_error: failure} = state.overview;
+  const persona = current();
+  put($('#top'),
+    personas.length ? select(state.id, Object.fromEntries(personas.map(item => [item.id, item.label + (item.id === active ? '（生活中）' : '')])),
+      {'aria-label': '选择角色', onchange: event => { state.id = event.target.value; state.page = 0; state.tab = current().status === 'ready' ? 'today' : 'interview'; show(); }}) : null,
+    persona && persona.status === 'ready' && active !== state.id && button('启用', doing(async () => {
+      await act('activate', {}); state.tab = 'today'; await show(); toast('它开始过日子了');
+    }), 'maibot-button-primary'),
+    persona && active === state.id && button('暂停生活', doing(async () => { await call('action', 'pause'); await show(); })),
+    button('新建角色', doing(async () => { state.id = (await call('action', 'create', {})).id; state.tab = 'interview'; await show(); })),
+    persona && button('删除', doing(async () => { await act('remove', {}); state.id = ''; await show(); }), 'maibot-button-danger'),
+  );
+  put($('#alerts'),
+    conflicts.length ? h('p', {class: 'notice bad'}, `同时启用了${conflicts.join('、')}。它也会往聊天里加日程，两份生活会互相矛盾，建议只留一个。`) : '',
+    failure ? h('p', {class: 'notice bad'}, `${failure.what.split(' ')[0]}没有做成，十分钟后会再试：${failure.error}`) : '',
+  );
+  $('#alerts').style.marginBottom = $('#alerts').childElementCount ? '14px' : '0';
+  put($('#tabs'), Object.entries(TABS).map(([key, label]) => h('button', {
+    type: 'button', role: 'tab', 'aria-selected': String(state.tab === key), disabled: !persona || (key !== 'interview' && !persona.dossier_approved),
+    onclick: () => { state.tab = key; show(); }}, label)));
+  $('#tabs').hidden = !persona;
+}
+
+async function show() {
+  clearTimeout(poll);
+  const ticket = ++state.ticket;
+  try {
+    await refreshOverview();
+    const view = state.id ? await VIEWS[state.tab]() : welcome();
+    // 期间若又切换了页面，这次的结果作废。
+    if (ticket === state.ticket) $('#view').replaceChildren(view);
+  } catch (error) {
+    if (ticket === state.ticket) $('#view').replaceChildren(h('p', {class: 'notice bad'}, error.message));
+  }
+}
+
+function later(milliseconds) {
+  const ticket = state.ticket;
+  clearTimeout(poll);
+  poll = setTimeout(() => {
+    if (ticket !== state.ticket) return;
+    // 页面在后台，或者正在填写时，不打断。
+    const typing = document.activeElement && document.activeElement.closest('#view input, #view textarea, #view select');
+    if (document.hidden || typing) later(milliseconds); else show();
+  }, milliseconds);
+}
+
+function welcome() {
+  return h('section', {class: 'panel stack'},
+    h('h2', {}, '给它一段过去，再给它一种生活'),
+    h('p', {class: 'prose'}, '先做一次访谈，写下它从出生到今天的每一年，以及一群各有来历的朋友。启用之后，它会按真实的时间上学、工作、赴约、旅行，遇上些意料之外的事，再挑喜欢的讲给你听。'),
+    h('p', {class: 'muted'}, '点上方的「新建角色」开始。访谈会带上 MaiBot 当前的人设，不用从头写。'));
+}
+
+function progress(job) {
+  if (!job) return '';
+  const words = {running: '进行中', done: '完成', failed: '没有做成', cancelled: '已停止', interrupted: '被中断了'};
+  if (job.status === 'done') return '';
+  const share = job.total ? Math.round(job.done / job.total * 100) : 0;
+  return h('div', {class: `notice tight ${job.status === 'failed' ? 'bad' : ''}`},
+    h('div', {class: 'row between'}, h('strong', {}, `${job.title}：${words[job.status]}`),
+      running(job) && button('停止', doing(async () => { await act('cancel_job', {}); await show(); }))),
+    h('span', {}, job.total > 1 ? `${job.stage}（${job.done}/${job.total}）` : job.stage),
+    job.total > 1 && h('div', {class: 'bar'}, h('i', {style: `width:${share}%`})),
+    job.error && h('span', {}, job.error),
+    job.kind === 'build' && job.status !== 'running' && h('span', {class: 'muted'}, '写好的部分都在，再点一次会从缺的地方接着写。'));
+}
+
+// ---------------------------------------------------------------- 访谈
+
+const DOSSIER = [
+  ['name', '姓名'], ['gender', '性别或称呼'], ['birth_date', '生日', 'date'], ['city', '现居地（城市名）'], ['hometown', '出生成长地'],
+  ['occupation', '身份', 'wide'], ['nature', '一句话性情', 'wide', '解牌的模型只看得到姓名、年龄、性别、身份、城市和这一句'],
+  ['temperament', '脾气与习惯', 'area'], ['family', '家庭', 'area'], ['likes', '喜好', 'area'], ['appearance', '外貌', 'area'],
+  ['turning_points', '人生转折', 'area'], ['friend_wishes', '对朋友的要求', 'area'], ['world', '世界观', 'area'], ['tone', '基调', 'area'],
+  ['taboos', '绝不触碰', 'area'], ['extra', '其他', 'area'], ['friend_count', '朋友人数', 'number']];
+
+async function interviewView() {
+  const data = await query('interview', {persona_id: state.id});
+  if (running(data.job)) { later(3000); return h('div', {class: 'stack'}, progress(data.job), h('p', {class: 'muted'}, '可以离开这个页面，写作会在后台继续。')); }
+  const answers = {}, followUps = [];
+  const collect = () => ({
+    label: data.label === '新角色' ? '' : data.label,
+    answers: Object.fromEntries(Object.entries(answers).map(([key, node]) => [key, node.value.trim()])),
+    follow_ups: followUps.map(([question, node]) => ({question, answer: node.value.trim()})),
+  });
+  const save = () => act('save_interview', collect());
+  const locked = data.dossier_approved;
+
+  const questions = h('section', {class: 'panel stack'},
+    h('div', {class: 'row between'}, h('h2', {}, '一、说说它'), h('span', {class: 'muted small'}, '带 * 的必答，其余留空会替你补上')),
+    data.host_persona && h('details', {}, h('summary', {class: 'muted'}, 'MaiBot 当前的人设也会一并参考'), h('p', {class: 'prose small'}, data.host_persona)),
+    h('div', {class: 'fields'}, data.questions.map(item => {
+      const value = data.answers[item.id] ?? '';
+      const node = item.kind === 'area' ? area(value) : input(value, {type: item.kind, min: item.kind === 'number' ? 0 : undefined, max: item.kind === 'number' ? 12 : undefined});
+      answers[item.id] = node;
+      return field(item.title + (item.required ? ' *' : ''), node, {hint: item.hint, wide: item.kind === 'area'});
+    })),
+    h('div', {class: 'row'},
+      button('存草稿', doing(async () => { await save(); toast('存好了'); })),
+      button(data.follow_ups.length ? '再问我几个' : '下一步：追问我几个问题', doing(async () => { await save(); await act('follow_ups', {}); await show(); }),
+        data.follow_ups.length || locked ? '' : 'maibot-button-primary')));
+
+  const more = data.follow_ups.length > 0 && h('section', {class: 'panel stack'},
+    h('h2', {}, '二、追问'),
+    data.follow_ups.map(item => { const node = area(item.answer, {rows: 2}); followUps.push([item.question, node]); return field(item.question, node, {wide: true}); }),
+    h('div', {class: 'row'}, button(data.dossier ? '重新整理档案' : '下一步：整理成档案', doing(async () => { await save(); await act('dossier', {}); await show(); }),
+      data.dossier ? '' : 'maibot-button-primary')));
+
+  const form = {};
+  const readDossier = () => ({...data.dossier, ...Object.fromEntries(Object.entries(form).map(([key, node]) =>
+    [key, key === 'friend_count' ? Number(node.value || 0) : node.value.trim()]))});
+  const dossier = data.dossier && h('section', {class: 'panel stack'},
+    h('div', {class: 'tight'}, h('h2', {}, '三、角色档案'), h('p', {class: 'muted'}, locked ? '以后写的一切都以它为准。改动只影响之后的内容。' : '这是之后所有内容的依据，请逐项看过再确认。')),
+    h('div', {class: 'fields'}, DOSSIER.map(([key, label, kind, hint]) => {
+      const value = data.dossier[key];
+      form[key] = kind === 'area' ? area(value) : input(value, {type: kind === 'date' || kind === 'number' ? kind : 'text', min: kind === 'number' ? 0 : undefined, max: kind === 'number' ? 12 : undefined});
+      return field(label, form[key], {hint, wide: kind === 'area' || kind === 'wide'});
+    })),
+    h('div', {class: 'row'}, button(locked ? '保存改动' : '确认档案', doing(async () => {
+      await act('save_dossier', {dossier: readDossier(), approve: true}); await show(); toast(locked ? '存好了' : '档案定下来了');
+    }), locked ? '' : 'maibot-button-primary')));
+
+  const years = data.dossier ? new Date().getFullYear() - Number(data.dossier.birth_date.slice(0, 4)) + 1 : 0;
+  const build = locked && h('section', {class: 'panel stack'},
+    h('h2', {}, '四、写下履历'),
+    data.status === 'ready'
+      ? h('p', {}, '履历写好了。去「年表」和「朋友」看看，可以改任何一处；满意了就点上方的「启用」。')
+      : h('p', {class: 'prose'}, `会依次写出人生纲要、${data.dossier.friend_count} 位朋友和 ${Math.min(years, 60)} 份年度记录，大约调用模型 ${1 + data.dossier.friend_count + Math.min(years, 60)} 次，需要一段时间。每写完一份就存一份，可以随时停下。`),
+    data.status !== 'ready' && h('div', {class: 'row'}, button(data.job && data.job.kind === 'build' ? '接着写' : '开始写', doing(async () => { await act('build', {}); await show(); }), 'maibot-button-primary')));
+
+  return h('div', {class: 'stack'}, progress(data.job), build, dossier, more, questions);
+}
+
+// ---------------------------------------------------------------- 年表
+
+async function timelineView() {
+  const [data, {job}] = [await query('timeline', {persona_id: state.id}), await query('job', {persona_id: state.id})];
+  if (running(job)) later(4000);
+  if (!data.years.length) return h('div', {class: 'stack'}, progress(job), h('p', {class: 'muted'}, '还没有写下任何一年。回到「访谈」开始写。'));
+  const list = h('div', {class: 'ledger'});
+  let chapter = null;
+  for (const year of data.years) {
+    const found = data.chapters.find(item => item.start_year <= year.start_year && year.start_year <= item.end_year);
+    if (found && found !== chapter) { chapter = found; list.append(h('div', {class: 'chapter'}, `${found.start_year}–${found.end_year}　${found.theme}`)); }
+    list.append(yearRow(year, running(job)));
+  }
+  return h('div', {class: 'stack'}, progress(job),
+    data.threads.length ? h('p', {class: 'muted'}, `贯穿多年的线索：${data.threads.join('；')}`) : '',
+    list,
+    data.months.length ? h('section', {class: 'stack'}, h('h3', {}, '今年过完的月份'), data.months.map(item =>
+      h('div', {class: 'tight'}, h('strong', {}, item.title), h('p', {class: 'prose'}, item.summary)))) : '');
+}
+
+function yearRow(year, busy) {
+  const detail = h('div', {class: 'stack', hidden: true});
+  const read = () => put(detail, 
+    h('p', {class: 'prose'}, year.summary),
+    h('div', {}, year.moments.map(item => h('div', {class: 'moment'}, h('span', {class: 'muted'}, item.when),
+      h('div', {class: 'tight'}, h('span', {}, [item.did, item.underwent].filter(Boolean).join('。')),
+        h('span', {class: 'muted small'}, [item.detail, item.feeling, item.people.length ? `在场：${item.people.join('、')}` : ''].filter(Boolean).join('　')))))),
+    year.open_threads.length ? h('p', {class: 'muted'}, `没有着落的事：${year.open_threads.join('；')}`) : '',
+    h('div', {class: 'row'}, button('修改', edit, '', {disabled: busy}), year.source === 'interview' && rewrite()));
+  const rewrite = () => {
+    const wish = input('', {placeholder: '想怎么改？例如：这年冬天应该搬过一次家', 'aria-label': '重写要求'});
+    return h('div', {class: 'row grow'}, h('div', {class: 'grow'}, wish), button('重写这一年', doing(async () => { await act('rewrite_year', {id: year.id, wish: wish.value}); await show(); }), '', {disabled: busy}));
+  };
+  const edit = () => {
+    const title = input(year.title), place = input(year.place), summary = area(year.summary, {rows: 5});
+    const threads = area(year.open_threads.join('\n'), {rows: 2});
+    const moments = h('div', {class: 'stack'});
+    const add = item => {
+      const nodes = {when: input(item.when), did: area(item.did, {rows: 2}), underwent: area(item.underwent, {rows: 2}),
+        people: input((item.people || []).join('、')), feeling: input(item.feeling), detail: input(item.detail)};
+      const box = h('div', {class: 'panel fields'}, field('什么时候', nodes.when), field('在场的人（顿号分隔）', nodes.people),
+        field('做了什么', nodes.did, {wide: true}), field('遇到了什么', nodes.underwent, {wide: true}), field('感受', nodes.feeling), field('记得的细节', nodes.detail),
+        h('div', {class: 'wide'}, button('删掉这件事', () => box.remove())));
+      box.read = () => ({...Object.fromEntries(Object.entries(nodes).map(([key, node]) => [key, node.value.trim()])),
+        people: nodes.people.value.split(/[、,，]/).map(name => name.trim()).filter(Boolean)});
+      moments.append(box);
+    };
+    year.moments.forEach(add);
+    put(detail, 
+      h('div', {class: 'fields'}, field('这一年的名字', title), field('地点', place), field('概述', summary, {wide: true})),
+      moments, h('div', {class: 'row'}, button('加一件事', () => add({}))),
+      field('没有着落的事（一行一条）', threads),
+      h('div', {class: 'row'}, button('保存', doing(async () => {
+        await act('save_year', {id: year.id, title: title.value, place: place.value, summary: summary.value, open_threads: lines(threads.value),
+          moments: [...moments.children].map(box => box.read()).filter(item => item.when && item.did)});
+        await show(); toast('存好了');
+      }), 'maibot-button-primary'), button('取消', read)));
+  };
+  read();
+  const toggle = h('button', {type: 'button', class: 'open', 'aria-expanded': 'false', onclick: () => { detail.hidden = !detail.hidden; toggle.setAttribute('aria-expanded', String(!detail.hidden)); }}, year.title);
+  return h('article', {}, h('div', {}, h('div', {class: 'year'}, year.label), h('div', {class: 'muted small'}, year.age_label)),
+    h('div', {class: 'stack'}, h('div', {class: 'tight'}, h('div', {class: 'row'}, toggle, year.source === 'lived' && badge('亲身过出来的')),
+      h('span', {class: 'muted small'}, year.place)), detail));
+}
+
+// ---------------------------------------------------------------- 朋友
+
+const CHANNEL = {both: '网上和当面都有', online: '主要在网上', offline: '主要当面'};
+
+async function friendsView() {
+  const [data, {job}] = [await query('friends', {persona_id: state.id}), await query('job', {persona_id: state.id})];
+  if (running(job)) later(4000);
+  const holder = h('div', {class: 'stack'});
+  const list = () => put(holder, 
+    h('div', {class: 'grid'}, data.friends.map(friend => h('article', {class: 'panel tight'},
+      h('div', {class: 'row between'}, h('strong', {}, friend.name), h('span', {class: 'muted small'}, `亲近度 ${friend.closeness}`)),
+      h('span', {class: 'muted small'}, `${friend.relation}　${friend.met_year} 年相识`),
+      h('span', {class: 'small'}, `${CHANNEL[friend.channel]}，在${friend.city || '不详'}${friend.needs_travel ? '，见面要远行' : ''}`),
+      friend.recent.length ? h('span', {class: 'muted small'}, friend.recent.at(-1)) : '',
+      h('div', {class: 'row'}, button('看看', () => open(friend)))))),
+    data.friends.length ? '' : h('p', {class: 'muted'}, '还没有朋友。'),
+    h('div', {class: 'row'}, button('添一位朋友', () => invite({}), '', {disabled: running(job)})));
+  const open = friend => {
+    const nodes = {name: input(friend.name), relation: input(friend.relation), gender: input(friend.gender), age_note: input(friend.age_note),
+      occupation: input(friend.occupation), city: input(friend.city), met_year: input(friend.met_year, {type: 'number'}), closeness: input(friend.closeness, {type: 'number', min: 0, max: 100}),
+      channel: select(friend.channel, CHANNEL), needs_travel: select(String(friend.needs_travel), {false: '不需要', true: '需要'}),
+      personality: area(friend.personality), how_met: area(friend.how_met, {rows: 8}), getting_along: area(friend.getting_along, {rows: 5}),
+      speech: area(friend.speech, {rows: 2}), appearance: area(friend.appearance, {rows: 2}), shared_memories: area(friend.shared_memories.join('\n'), {rows: 5})};
+    const labels = {name: '名字', relation: '关系', gender: '性别', age_note: '年龄', occupation: '身份', city: '所在城市', met_year: '相识年份', closeness: '亲近度（0–100）',
+      channel: '来往方式', needs_travel: '见面需要远行', personality: '性格', how_met: '怎么认识的', getting_along: '怎么相处', speech: '说话习惯', appearance: '外貌', shared_memories: '共同经历（一行一件）'};
+    const wide = new Set(['personality', 'how_met', 'getting_along', 'speech', 'appearance', 'shared_memories']);
+    put(holder, h('section', {class: 'panel stack'}, h('h2', {}, friend.name),
+      friend.recent.length ? h('div', {class: 'tight'}, h('strong', {}, '最近的往来'), friend.recent.slice(-5).map(item => h('span', {class: 'small'}, item))) : '',
+      h('div', {class: 'fields'}, Object.entries(nodes).map(([key, node]) => field(labels[key], node, {wide: wide.has(key)}))),
+      h('div', {class: 'row'}, button('保存', doing(async () => {
+        const read = Object.fromEntries(Object.entries(nodes).map(([key, node]) => [key, node.value.trim()]));
+        await act('save_friend', {friend: {...friend, ...read, met_year: Number(read.met_year), closeness: Number(read.closeness), needs_travel: read.needs_travel === 'true', shared_memories: lines(read.shared_memories)}});
+        await show(); toast('存好了');
+      }), 'maibot-button-primary'), button('返回', list), button('重写这个人', () => invite(friend)),
+      button('删除', doing(async () => { await act('remove_friend', {id: friend.id}); await show(); }), 'maibot-button-danger'))));
+  };
+  const invite = friend => {
+    const nodes = {name: input(friend.name, {readonly: Boolean(friend.name)}), met_year: input(friend.met_year ?? new Date().getFullYear(), {type: 'number'}), city: input(friend.city),
+      channel: select(friend.channel || 'both', CHANNEL), needs_travel: select(String(Boolean(friend.needs_travel)), {false: '不需要', true: '需要'}), sketch: area('', {rows: 4})};
+    put(holder, h('section', {class: 'panel stack'}, h('h2', {}, friend.name ? `重写${friend.name}` : '添一位朋友'),
+      h('div', {class: 'fields'}, field('名字', nodes.name), field('相识年份', nodes.met_year), field('所在城市', nodes.city), field('来往方式', nodes.channel),
+        field('见面需要远行', nodes.needs_travel), field('这是个怎样的人，怎么认识的', nodes.sketch, {wide: true, hint: '几句话就行，细节会替你写出来'})),
+      h('div', {class: 'row'}, button('写出来', doing(async () => {
+        if (!nodes.name.value.trim() || !nodes.sketch.value.trim()) throw new Error('名字和梗概都要写');
+        await act('write_friend', {sketch: {name: nodes.name.value, met_year: Number(nodes.met_year.value), city: nodes.city.value, channel: nodes.channel.value,
+          needs_travel: nodes.needs_travel.value === 'true', sketch: nodes.sketch.value}});
+        await show();
+      }), 'maibot-button-primary'), button('取消', list))));
+  };
+  list();
+  return h('div', {class: 'stack'}, progress(job), holder);
+}
+
+// ---------------------------------------------------------------- 今天与见闻
+
+const pictures = new Map();
+function photoFigure(photo) {
+  const frame = h('div', {class: 'blank muted small'}, {waiting: '等着洗', generating: '正在洗…', failed: '没洗出来', dropped: '没拍成', ready: '…'}[photo.status]);
+  const figure = h('figure', {class: 'tight'}, frame, h('figcaption', {class: 'small'}, photo.caption));
+  if (photo.status === 'ready') {
+    if (!pictures.has(photo.id)) pictures.set(photo.id, query('photo', {photo_id: photo.id}).catch(error => { pictures.delete(photo.id); throw error; }));
+    pictures.get(photo.id).then(found => frame.replaceWith(h('img', {src: found.data, alt: photo.caption}))).catch(error => { frame.textContent = error.message; });
+  }
+  if (photo.status === 'failed') figure.append(h('span', {class: 'muted small'}, photo.error), button('重洗', doing(async () => { await act('retry_photo', {id: photo.id}); await show(); })));
+  return figure;
+}
+
+function eventCard(event, bare) {
+  const status = {unfolding: '正在发生', cut_short: '中途结束了'}[event.status];
+  return h('article', {class: bare ? 'stack' : 'panel stack'},
+    h('div', {class: 'tight'}, h('div', {class: 'row'}, h('h3', {}, event.title), status && badge(status), event.offered > 0 && badge('讲给别人听过')),
+      h('span', {class: 'muted small'}, [bare ? '' : `${event.day} ${event.from}–${event.to}`, event.place, event.with.length ? `和${event.with.join('、')}` : ''].filter(Boolean).join('　'))),
+    event.opening && h('p', {class: 'prose'}, event.opening),
+    event.episodes.map(item => h('div', {class: 'moment'}, h('span', {class: 'muted'}, item.at), h('div', {class: 'tight'}, h('strong', {}, item.title), h('span', {class: 'prose'}, item.text)))),
+    event.status === 'unfolding' && event.coming > 0 && h('p', {class: 'muted'}, '后面的还没有发生。'),
+    event.photos.length ? h('div', {class: 'photos'}, event.photos.map(photoFigure)) : '',
+    h('details', {}, h('summary', {class: 'muted'}, '抽到的牌'), h('div', {class: 'stack', style: 'margin-top:10px'},
+      h('div', {class: 'slips'}, event.cast.cards.map(card => h('div', {class: `slip ${card.reversed ? 'turned' : ''}`}, h('span', {class: 'muted small'}, card.position), h('b', {}, card.name), h('span', {class: 'small'}, card.meaning)))),
+      h('p', {class: 'muted'}, `兆词：${event.cast.omens.join('、')}`),
+      event.seed ? h('div', {class: 'tight'}, h('strong', {}, '陌生人的解读'), h('p', {class: 'prose'}, event.seed.happening), h('p', {class: 'muted small'}, `三根骨头：${event.seed.bones.join('；')}`)) : h('p', {class: 'muted'}, '解读要等事情结束才能看。'))));
+}
+
+async function todayView() {
+  const data = await query('today', {persona_id: state.id});
+  if (!data.active) return h('p', {class: 'muted'}, current().status === 'ready' ? '它还没有开始生活。点上方的「启用」。' : '履历写完并启用之后，这里会出现它的一天。');
+  later(60000);
+  if (!data.blocks.length) { later(6000); return h('p', {class: 'muted'}, state.overview.life_error ? '今天还没排出来。' : '正在想今天怎么过…'); }
+  const gone = new Set(['cancelled', 'missed']);
+  return h('div', {class: 'stack'},
+    h('div', {class: 'row between'}, h('div', {class: 'tight'}, h('h2', {}, `${data.day}　${data.clock}`),
+      h('span', {class: 'muted'}, [data.theme, data.away_city ? `人在${data.away_city}` : '', data.evening ? `晚上：${data.evening}` : ''].filter(Boolean).join('　'))),
+      button('重排余下的今天', doing(async () => { await act('replan', {}); await show(); }))),
+    h('ol', {class: 'day'}, data.blocks.map(item => {
+      const event = data.events.find(entry => entry.block_id === item.id);
+      const sketched = item.status === 'sketched';
+      return h('li', {class: [sketched ? 'sketched' : '', item.id === data.current_id ? 'now' : '', gone.has(item.status) ? 'gone' : ''].join(' ')},
+        h('time', {}, `${item.from}–${item.to}`),
+        h('div', {class: 'what stack'}, h('div', {class: 'tight'},
+          h('div', {class: 'row'}, h('strong', {class: 'title'}, item.title), item.id === data.current_id && badge('此刻'), item.with.length ? h('span', {class: 'small'}, `${item.company_mode === 'online' ? '线上和' : '和'}${item.with.join('、')}`) : ''),
+          h('span', {class: 'small muted'}, sketched ? `打算：${item.intention || '到时候再说'}` : item.note || item.now_line)),
+          event ? eventCard(event, true) : ''));
+    })),
+    data.days.length ? h('section', {class: 'stack'}, h('h3', {}, '前几天'), data.days.map(item => h('div', {class: 'tight'},
+      h('strong', {}, `${item.start === item.end ? item.start : `${item.start} 至 ${item.end}`}　${item.title}`), h('p', {class: 'prose'}, item.summary)))) : '');
+}
+
+async function eventsView() {
+  const data = await query('events', {persona_id: state.id, page: state.page});
+  const turn = step => () => { state.page += step; show(); };
+  return h('div', {class: 'stack'},
+    data.events.length ? data.events.map(item => eventCard(item)) : h('p', {class: 'muted'}, '还没有遇上什么事。启用之后，日子里会慢慢出现。'),
+    data.pages > 1 ? h('div', {class: 'row'}, button('较新的', turn(-1), '', {disabled: data.page === 0}), h('span', {class: 'muted'}, `${data.page + 1} / ${data.pages}`), button('较早的', turn(1), '', {disabled: data.page + 1 >= data.pages})) : '');
+}
+
+// ---------------------------------------------------------------- 计划
+
+const KINDS = {trip: '旅行', visit: '去外地看人', exam: '考试', project: '一件长事', celebration: '庆祝', other: '其他'};
+const STATUS = {confirmed: '定下了', ongoing: '进行中', done: '结束了', cancelled: '取消了'};
+const SOURCE = {planner: '自己起的念头', story: '一件事里约下的', chat: '聊天时定的', user: '你安排的'};
+
+async function plansView() {
+  const data = await query('plans', {persona_id: state.id});
+  const nodes = {title: input(''), kind: select('trip', KINDS), start_date: input(data.today, {type: 'date'}), end_date: input(data.today, {type: 'date'}), city: input(''), detail: area('')};
+  const company = Object.entries(data.friends).map(([id, name]) => [id, h('input', {type: 'checkbox'}), name]);
+  return h('div', {class: 'stack'},
+    data.plans.length ? data.plans.map(plan => h('article', {class: 'panel tight'},
+      h('div', {class: 'row between'}, h('div', {class: 'row'}, h('strong', {}, plan.title), badge(STATUS[plan.status])),
+        ['confirmed', 'ongoing'].includes(plan.status) && button('取消计划', doing(async () => { await act('cancel_plan', {id: plan.id}); await show(); }))),
+      h('span', {class: 'muted small'}, [`${plan.start_date} 至 ${plan.end_date}`, KINDS[plan.kind], plan.city, plan.with.length ? `和${plan.with.join('、')}` : '', SOURCE[plan.source]].filter(Boolean).join('　')),
+      plan.detail && h('p', {class: 'prose'}, plan.detail))) : h('p', {class: 'muted'}, '没有长期计划。它自己会起念头，你也可以替它安排。'),
+    h('section', {class: 'panel stack'}, h('h2', {}, '替它安排一件事'),
+      h('div', {class: 'fields'}, field('名字', nodes.title), field('类型', nodes.kind), field('开始', nodes.start_date), field('结束', nodes.end_date),
+        field('目的地城市', nodes.city, {hint: '旅行和探访必填，到时候它会人在那里'}), field('具体打算', nodes.detail, {wide: true})),
+      company.length ? h('div', {class: 'row'}, h('span', {}, '同行：'), company.map(([, box, name]) => h('label', {class: 'row'}, box, name))) : '',
+      h('div', {class: 'row'}, button('定下来', doing(async () => {
+        if (!nodes.title.value.trim()) throw new Error('给计划起个名字');
+        await act('save_plan', {draft: {...Object.fromEntries(Object.entries(nodes).map(([key, node]) => [key, node.value.trim()])), companions: company.filter(([, box]) => box.checked).map(([id]) => id)}});
+        await show(); toast('定下来了');
+      }), 'maibot-button-primary'))));
+}
+
+const VIEWS = {interview: interviewView, timeline: timelineView, friends: friendsView, today: todayView, events: eventsView, plans: plansView};
+
+await maibot.ready;
+await refreshOverview();
+if (current() && current().status === 'ready') state.tab = 'today';
+await show();
+</script>
+</body>
+</html>

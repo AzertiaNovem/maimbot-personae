@@ -1,0 +1,7 @@
+line-length = 130
+target-version = "py312"
+
+[lint]
+select = ["E", "F", "W", "B"]
+# 提示词是整段中文，折行反而难读。
+ignore = ["E501"]

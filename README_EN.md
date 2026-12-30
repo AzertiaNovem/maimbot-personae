@@ -1,0 +1,62 @@
+# Personae (人间履历)
+
+[中文](README.md)
+
+A plugin for [MaiBot](https://github.com/Mai-with-u/MaiBot). One interview gives your bot a year-by-year past and a circle of friends. Once activated, it lives its own life in real time, runs into things nobody planned, takes photos, and tells you about the ones it likes.
+
+Requires MaiBot 1.5.x. Prompts, stories and the interface are in Chinese.
+
+## What it does
+
+**It has a past.** Answer a dozen questions in the WebUI, a few follow-ups, and approve a character dossier. The plugin then writes a life outline, the friends, and a record for every single year: when, what it did, what it went through, who was there, which detail stuck. When the conversation turns to its past, the bot looks these up instead of improvising.
+
+**It has friends.** Each one has a detailed story of how they met, a way of getting along, a closeness score, a manner of speaking, and is either online, offline or both. A friend in another city can only be met in person if a trip is actually planned.
+
+**Days happen gradually.** The morning produces only a rough sketch. Each part of the day is settled when its time comes, sometimes differently from the plan, and only then is it decided whether a story happens. Episodes and photos appear one by one: ask at 8pm and it knows only what has happened by 8pm.
+
+**It gets surprised.** For a story, code draws three tarot cards and three omen words with true randomness. They are read by a model that has seen only a "business card" of the character. It knows nothing of the biography or the friends, so it cannot explain everything away sensibly. A second model, which knows everything, weaves that reading into the bot's life and has to prove that three key facts survived. Otherwise it must rewrite.
+
+**It is not waiting for you.** During a film, an exam or sleep it really does not answer. Afterwards it looks at unread messages and decides whether to reply. You can ask it to stay. Sometimes it will, sometimes it won't: code rolls for it, weighing the commitment, how much you need it, and its independence. Each plan is rolled once, so pleading does not help. If you make clear that it is a real emergency, it always stays, and will drop what it is doing to look at its phone.
+
+**It travels.** Long-term plans such as trips, visits and exams can come from the bot, from an event, from a chat, or from you. During a trip its days take place there.
+
+**It remembers.** Days become diary entries, then months, then years. A finished year has the same form as the interview-written ones and is recalled the same way.
+
+## Getting started
+
+1. Install from the plugin market in the WebUI, or clone this repository into your bot's `plugins/` directory and restart.
+2. Open **人间履历** in the sidebar, choose **新建角色** (new character), and work through interview, follow-ups, dossier and life story. Writing runs in the background; if interrupted, press the button again to continue.
+3. Review **年表** (timeline) and **朋友** (friends). Edit anything, or rewrite a single year or person.
+4. Press **启用** (activate). Its life starts at that moment.
+5. To let it start conversations, choose chats under **主动分享** (sharing) in the plugin settings. **With none chosen it never speaks first**, but still answers when asked.
+
+## Photos
+
+Off by default. In the settings under **照片**:
+
+- `art_journal` uses the installed [mais_art_journal](https://github.com/1021143806/mais_art_journal) plugin with its models and character reference picture, which keeps selfies more consistent.
+- `openai` uses any OpenAI-compatible image endpoint: base URL, key and model name.
+
+## Cost
+
+| | Approximate model calls |
+|---|---|
+| Writing the life story (once) | age + friends + 3, e.g. about 31 for a 22-year-old with 5 friends |
+| Per day | about 10 to 14, including 2 per story |
+
+Every step can use its own model. The cheapest savings are a small model for planning and archiving, or a lower daily story limit. Using two different models for reading and weaving makes the surprises stronger.
+
+While the bot is away, each new private message still triggers one MaiBot planning call; it just does not answer.
+
+## Good to know
+
+- **Do not combine it with another schedule plugin** such as MaiTrace, mai-life or autonomous planning. Two lives contradict each other. The page warns when it finds one.
+- The life story, friends and events can come up in any chat, so the plugin never writes anyone's chat content into them.
+- Days when MaiBot was not running get one short, ordinary summary. No events are invented for them.
+- `忙碌方式` set to `soft` turns real silence off. The longest silence outside sleep is 90 minutes by default.
+- Data lives in `data/plugins/azertianovem.maimbot-personae/`. Back up `personae.db` and `photos/`.
+- All of this is fiction. If someone relies on the bot for company, consider `soft` mode, and make sure they know it is a program.
+
+## Licence
+
+[MIT](LICENSE)
