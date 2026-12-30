@@ -14,7 +14,10 @@ class PluginSection(PluginConfigBase):
 
 
 class ModelsSection(PluginConfigBase):
-    """每一步使用的模型。可填 MaiBot 的模型任务名（如 planner、replyer、utils）或具体模型名。"""
+    """每一步使用的模型。可填 MaiBot 的模型任务名（如 planner、replyer、utils）或具体模型名。
+
+    填具体模型名时，超时与最大 Token 仍沿用这一步默认的任务：写履历、解牌、织事是“回复”，排日程是“规划”，归档是“工具”。
+    """
 
     __ui_label__ = "模型"
     __ui_order__ = 1

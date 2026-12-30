@@ -318,7 +318,7 @@ async function interviewView() {
     h('h2', {}, '四、写下履历'),
     data.status === 'ready'
       ? h('p', {}, '履历写好了。去「年表」和「朋友」看看，可以改任何一处；满意了就点上方的「启用」。')
-      : h('p', {class: 'prose'}, `会依次写出人生纲要、${data.dossier.friend_count} 位朋友和 ${Math.min(years, 60)} 份年度记录，大约调用模型 ${1 + data.dossier.friend_count + Math.min(years, 60)} 次，需要一段时间。每写完一份就存一份，可以随时停下。${closed ? '' : '开始写以后，访谈就到此为止，再想补充要直接改档案、年表或朋友。'}`),
+      : h('p', {class: 'prose'}, `会依次写出人生纲要、${data.dossier.friend_count} 位朋友和 ${Math.min(years, 60)} 份年度记录，大约调用模型 ${2 + data.dossier.friend_count + Math.min(years, 60)} 次，需要一段时间。每写完一份就存一份，可以随时停下。${closed ? '' : '开始写以后，访谈就到此为止，再想补充要直接改档案、年表或朋友。'}`),
     data.status !== 'ready' && h('div', {class: 'row'}, button(closed ? '接着写' : '开始写', doing(async () => { await act('build', {}); await show(); }), 'maibot-button-primary')));
 
   return h('div', {class: 'stack'}, thinking ? '' : progress(data.job), build, dossier, talk, questions);

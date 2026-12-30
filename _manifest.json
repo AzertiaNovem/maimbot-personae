@@ -1,7 +1,7 @@
 {
   "manifest_version": 2,
   "id": "azertianovem.maimbot-personae",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "name": "人间履历 Personae",
   "description": "一次访谈，为麦麦写下逐年的过往与一群朋友；之后它按自己的节奏过日子：上学、工作、赴约、旅行，用占卜式的流程遇上意料之外的事，拍下照片，再挑喜欢的讲给你听。",
   "author": {
@@ -33,6 +33,7 @@
   ],
   "capabilities": [
     "llm.generate",
+    "llm.get_available_models",
     "send.image",
     "api.call",
     "personality.get_current",

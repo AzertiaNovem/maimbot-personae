@@ -17,7 +17,7 @@ class Actor:
         for mark, reply in (
             ("你在采访一位作者", self.next_round), ("把下面这次访谈整理成角色档案", self.dossier),
             ("摘出作者说过的事实", self.facts),
-            ("为一个角色规划从", self.outline), ("把一位朋友写成活生生的人", self.friend),
+            ("为一个角色规划从", self.outline), ("位现在仍有往来的朋友", self.roster), ("把一位朋友写成活生生的人", self.friend),
             ("作为它日后回忆的依据。读者是角色自己", self.year), ("你替一个角色安排它自己的一天", self.sketch),
             ("时间走到了一段新的安排", self.settle), ("你是替人解牌的", self.read), ("一位素不相识的解牌人", self.weave),
             ("把一天的流水整理成日记", self.day), ("天没有留下记录", self.gap), ("把一个月的日记并成一段", self.month),
@@ -54,15 +54,19 @@ class Actor:
 
     def outline(self, system: str, user: str) -> Dict[str, Any]:
         first, last = map(int, re.search(r"从 (\d{4}) 年到 (\d{4}) 年", system).groups())
-        count = int(re.search(r"恰好 (\d+) 位", system).group(1))
         cut = [first, first + (last - first) // 3, first + 2 * (last - first) // 3, last]
-        people = [("周渡", "both", "杭州", False), ("阿鳐", "online", "哈尔滨", True), ("苏苓", "both", "成都", True),
-                  ("许嘉禾", "offline", "杭州", False), ("老傅", "both", "杭州", False), ("陈一诺", "online", "广州", True)]
         return {
             "chapters": [{"start_year": cut[0], "end_year": cut[1], "theme": "海边的五金店", "place": "泉州", "key_points": ["跟着父亲看店"]},
                          {"start_year": cut[1] + 1, "end_year": cut[2], "theme": "搬进有很多桥的城市", "place": "杭州", "key_points": ["转学"]},
                          {"start_year": cut[2] + 1, "end_year": cut[3], "theme": "图纸和晚班车", "place": "杭州", "key_points": ["读城市规划"]}],
-            "threads": ["一把被没收又找回来的口琴", "和弟弟关于谁先搬走的旧账"],
+            "threads": ["一把被没收又找回来的口琴", "和弟弟关于谁先搬走的旧账"]}
+
+    def roster(self, system: str, _user: str) -> Dict[str, Any]:
+        count = int(re.search(r"恰好 (\d+) 位", system).group(1))
+        last = int(re.search(r"到 (\d{4}) 之间", system).group(1))
+        people = [("周渡", "both", "杭州", False), ("阿鳐", "online", "哈尔滨", True), ("苏苓", "both", "成都", True),
+                  ("许嘉禾", "offline", "杭州", False), ("老傅", "both", "杭州", False), ("陈一诺", "online", "广州", True)]
+        return {
             "friends": [{"name": name, "met_year": last - 1 - index, "channel": channel, "city": city, "needs_travel": travel,
                          "sketch": "在一次尴尬的误会里认识"} for index, (name, channel, city, travel) in enumerate(people[:count])]}
 
@@ -210,6 +214,9 @@ class ActorHost:
         self._actor = actor
         self.llm = self
         self.prompts: List[str] = []
+
+    async def get_available_models(self) -> List[str]:
+        return ["planner", "replyer", "utils"]
 
     async def generate(self, prompt: List[Dict[str, str]], **_options: Any) -> Dict[str, Any]:
         self.prompts.append(prompt[0]["content"] + "\n" + prompt[1]["content"])

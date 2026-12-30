@@ -142,6 +142,7 @@ class LifeOutline(Record):
     chapters: List[LifeChapter] = Field(min_length=1)
     threads: List[str] = Field(default_factory=list, description="贯穿多年的线索")
     friends: List[FriendSketch] = Field(default_factory=list)
+    roster_ready: bool = Field(default=True, description="朋友名单是否已经定下；阶段写完、名单未写时为 False")
 
 
 class LifeMoment(Loose):
