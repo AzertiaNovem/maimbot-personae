@@ -100,7 +100,8 @@ class Sharing:
         photos = [photo for item in revealed for photo_id in item.photo_ids
                   if (photo := self._store.get(Photo, photo_id)) is not None and photo.status == "ready"]
         pictures = "".join(f"\n- {photo.id}：{photo.caption}" for photo in photos)
-        head = f"你今天遇到一件事，想讲给对方听：{event.called()}。" if event.is_over() else \
+        when = "今天" if self._clock.day_of(now) == event.day else "昨天" if (self._clock.day_of(now) - event.day).days == 1 else "前两天"
+        head = f"你{when}遇到一件事，想讲给对方听：{event.called()}。" if event.is_over() else \
             f"你正在经历一件事，忍不住想告诉对方：{event.called()}。后面会怎样你还不知道。"
         return (f"{head}\n{story}\n"
                 + (f"你拍了照片，想给对方看就用 send_life_photo，填照片编号：{pictures}\n" if pictures else "")

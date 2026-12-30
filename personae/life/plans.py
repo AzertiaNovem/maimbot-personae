@@ -64,14 +64,13 @@ class Plans:
 
     def away_city(self, persona_id: str, day: date) -> str:
         """这一天若在外地，返回所在城市。"""
-        for plan in self.live(persona_id):
-            if plan.is_away() and plan.start_date <= day <= plan.end_date:
-                return plan.city
-        return ""
+        trip = self.trip_on(persona_id, day)
+        return trip.city if trip else ""
 
-    def current_trip(self, persona_id: str, day: date) -> Optional[LongPlan]:
-        return next((plan for plan in self.live(persona_id)
-                     if plan.is_away() and plan.start_date <= day <= plan.end_date), None)
+    def trip_on(self, persona_id: str, day: date) -> Optional[LongPlan]:
+        """按日期判断，不看是否已经结束：次日清晨整理旅行最后一天的日记时，那天仍在外地。"""
+        return next((plan for plan in self._store.all(LongPlan, persona_id)
+                     if plan.status != "cancelled" and plan.is_away() and plan.start_date <= day <= plan.end_date), None)
 
     def describe(self, persona_id: str, day: date) -> List[str]:
         """与今天有关的计划，带上所处阶段。"""

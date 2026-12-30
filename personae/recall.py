@@ -106,8 +106,11 @@ class Recall:
         return memories
 
     def search(self, persona: Persona, now: datetime, query: str, *, year: Optional[int] = None, friend: str = "",
-               limit: int = 5, kinds: Sequence[str] = (), floor: float = 0.0) -> List[Memory]:
-        """query 可为空，此时只按年份或朋友筛选，保持时间顺序。"""
+               limit: int = 5, kinds: Sequence[str] = (), rarity: float = 0.0) -> List[Memory]:
+        """query 可为空，此时只按年份或朋友筛选，保持时间顺序。
+
+        rarity 用于自动联想：命中的词至少要有多独特，1 约等于全部记忆里只出现过一次的词。
+        """
         self._refresh(persona, now)
         pool = [memory for memory in self._memories
                 if (year is None or memory.start_year <= year <= memory.end_year)
@@ -118,6 +121,7 @@ class Recall:
             return pool[:limit] if year is not None or friend else []
         average = sum(memory.size for memory in self._memories) / max(1, len(self._memories))
         scored = [(self._score(memory, words, average), index) for index, memory in enumerate(pool)]
+        floor = rarity * log(1 + (len(self._memories) - 0.5) / 1.5)
         ranked = sorted((item for item in scored if item[0] > floor), key=lambda item: (-item[0], item[1]))
         return [pool[index] for _score, index in ranked[:limit]]
 

@@ -346,7 +346,7 @@ class PageService:
                 if photo is not None:
                     photos.append({"id": photo.id, "caption": photo.caption, "status": photo.status, "error": photo.error})
         return {
-            "id": event.id, "day": event.day.isoformat(), "from": self._clock.show(event.start),
+            "id": event.id, "block_id": event.block_id, "day": event.day.isoformat(), "from": self._clock.show(event.start),
             "to": self._clock.show(event.end), "title": event.called(), "opening": event.opening, "place": event.place,
             "status": event.status, "outline": event.outline if event.is_over() else "", "mood": event.mood,
             "with": [names[item.friend_id] for item in event.participants if item.friend_id in names],

@@ -17,7 +17,7 @@ from .personae.jobs import Jobs
 from .personae.life.clock import LifeClock
 from .personae.life.engine import LifeEngine
 from .personae.life.plans import Plans
-from .personae.life.retention import Retention
+from .personae.life.retention import EMERGENCY, Retention
 from .personae.llm import HostModels, describe
 from .personae.models import Block, Event, Friend, Persona, Photo, PlanDraft
 from .personae.page import PageService
@@ -239,11 +239,18 @@ class PersonaePlugin(MaiBotPlugin):
         persona = self._living(stream_id)
         if persona is None or self._store is None:
             return _said("现在没有要去的地方", False)
+        away = await self._absence.covers(stream_id)
+        if away and urgency < EMERGENCY:
+            return _said("你此刻没有在看手机，没听见这句话。结束这一轮，等忙完再说。", False)
         result = self._retention.decide(persona.id, stream_id, urgency, self.config.retention.independence,
                                         "current" if about == "current" else "upcoming")
         if result.block is None:
             return _said("你接下来几个小时本来就没有要紧的安排，可以继续聊。")
         block: Block = result.block
+        if away:
+            # 立刻结束“不在”的状态。未读会马上重新递给规划器，这时就能回复了。
+            await self._engine.tick()
+            return _said(f"手机一直在震，你放下「{block.title}」去看了。先结束这一轮，马上就能回复对方。")
         company = "、".join(friend.name for item in block.company
                            if (friend := self._store.get(Friend, item)) is not None)
         again = "" if result.first_time else "这件事你已经决定过了，不再改。"
@@ -287,13 +294,16 @@ class PersonaePlugin(MaiBotPlugin):
     # ------------------------------------------------ 页面接口
 
     async def _serve(self, work: Callable[[], Any]) -> Any:
+        """用户能自己解决的问题作为结果返回；宿主只会把抛出的异常显示成“请查看插件日志”。"""
         if self._store is None:
-            raise RuntimeError("插件没有启用，请先在设置里打开")
+            return {"problem": "插件没有启用，请先在设置里打开"}
         try:
             result = work()
             return await result if asyncio.iscoroutine(result) else result
         except ValidationError as error:
-            raise ValueError("；".join(describe(error))) from error
+            return {"problem": "；".join(describe(error))}
+        except (ValueError, LookupError, PhotoError) as error:
+            return {"problem": str(error)}
 
     @API("page_overview", description="页面：总览")
     async def page_overview(self) -> Dict[str, Any]:

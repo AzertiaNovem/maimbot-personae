@@ -203,6 +203,7 @@ async def test_quiet_hours_hold_the_story_until_morning(life, persona, config):
     assert not life.host.triggers
     await life.run_until("2026-12-29T13:00")
     assert [item["stream_id"] for item in life.host.triggers] == ["private-1"]
+    assert "你昨天遇到一件事" in life.host.triggers[0]["intent"]
 
 
 # ------------------------------------------------ 回忆与便条

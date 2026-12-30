@@ -1,0 +1,326 @@
+{
+  "schema_version": 2,
+  "required_capabilities": [
+    "custom_pages"
+  ],
+  "pages": [
+    {
+      "id": "life",
+      "title": "人间履历",
+      "description": "访谈、年表、朋友，以及它正在过的日子",
+      "mode": "custom",
+      "entry": "webui/index.html",
+      "layout": "document",
+      "icon": "list",
+      "queries": {
+        "overview": {
+          "api": "page_overview",
+          "version": "1"
+        },
+        "interview": {
+          "api": "page_interview",
+          "version": "1",
+          "parameters": {
+            "persona_id": {
+              "type": "string",
+              "required": true,
+              "max_length": 64
+            }
+          }
+        },
+        "job": {
+          "api": "page_job",
+          "version": "1",
+          "parameters": {
+            "persona_id": {
+              "type": "string",
+              "required": true,
+              "max_length": 64
+            }
+          }
+        },
+        "timeline": {
+          "api": "page_timeline",
+          "version": "1",
+          "parameters": {
+            "persona_id": {
+              "type": "string",
+              "required": true,
+              "max_length": 64
+            }
+          }
+        },
+        "friends": {
+          "api": "page_friends",
+          "version": "1",
+          "parameters": {
+            "persona_id": {
+              "type": "string",
+              "required": true,
+              "max_length": 64
+            }
+          }
+        },
+        "today": {
+          "api": "page_today",
+          "version": "1",
+          "parameters": {
+            "persona_id": {
+              "type": "string",
+              "required": true,
+              "max_length": 64
+            }
+          }
+        },
+        "events": {
+          "api": "page_events",
+          "version": "1",
+          "parameters": {
+            "persona_id": {
+              "type": "string",
+              "required": true,
+              "max_length": 64
+            },
+            "page": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 100000
+            }
+          }
+        },
+        "plans": {
+          "api": "page_plans",
+          "version": "1",
+          "parameters": {
+            "persona_id": {
+              "type": "string",
+              "required": true,
+              "max_length": 64
+            }
+          }
+        },
+        "photo": {
+          "api": "page_photo",
+          "version": "1",
+          "parameters": {
+            "photo_id": {
+              "type": "string",
+              "required": true,
+              "max_length": 64
+            }
+          }
+        }
+      },
+      "actions": {
+        "create": {
+          "api": "page_create",
+          "version": "1",
+          "parameters": {
+            "label": {
+              "type": "string",
+              "max_length": 60
+            }
+          }
+        },
+        "pause": {
+          "api": "page_pause",
+          "version": "1",
+          "confirmation": "暂停后它不再过日子，也不再影响聊天；全部记录会保留。确认暂停？"
+        },
+        "remove": {
+          "api": "page_remove",
+          "version": "1",
+          "parameters": {
+            "payload": {
+              "type": "string",
+              "required": true,
+              "max_length": 65536
+            }
+          },
+          "confirmation": "会永久删除这个角色的访谈、履历、朋友、日子和照片，无法恢复。确认删除？"
+        },
+        "activate": {
+          "api": "page_activate",
+          "version": "1",
+          "parameters": {
+            "payload": {
+              "type": "string",
+              "required": true,
+              "max_length": 65536
+            }
+          },
+          "confirmation": "启用后它会按真实时间开始过日子，并影响聊天。同一时间只有一个角色在生活。确认启用？"
+        },
+        "save_interview": {
+          "api": "page_save_interview",
+          "version": "1",
+          "parameters": {
+            "payload": {
+              "type": "string",
+              "required": true,
+              "max_length": 65536
+            }
+          }
+        },
+        "follow_ups": {
+          "api": "page_follow_ups",
+          "version": "1",
+          "parameters": {
+            "payload": {
+              "type": "string",
+              "required": true,
+              "max_length": 65536
+            }
+          }
+        },
+        "dossier": {
+          "api": "page_dossier",
+          "version": "1",
+          "parameters": {
+            "payload": {
+              "type": "string",
+              "required": true,
+              "max_length": 65536
+            }
+          }
+        },
+        "save_dossier": {
+          "api": "page_save_dossier",
+          "version": "1",
+          "parameters": {
+            "payload": {
+              "type": "string",
+              "required": true,
+              "max_length": 65536
+            }
+          }
+        },
+        "build": {
+          "api": "page_build",
+          "version": "1",
+          "parameters": {
+            "payload": {
+              "type": "string",
+              "required": true,
+              "max_length": 65536
+            }
+          }
+        },
+        "cancel_job": {
+          "api": "page_cancel_job",
+          "version": "1",
+          "parameters": {
+            "payload": {
+              "type": "string",
+              "required": true,
+              "max_length": 65536
+            }
+          }
+        },
+        "save_year": {
+          "api": "page_save_year",
+          "version": "1",
+          "parameters": {
+            "payload": {
+              "type": "string",
+              "required": true,
+              "max_length": 65536
+            }
+          }
+        },
+        "rewrite_year": {
+          "api": "page_rewrite_year",
+          "version": "1",
+          "parameters": {
+            "payload": {
+              "type": "string",
+              "required": true,
+              "max_length": 65536
+            }
+          },
+          "confirmation": "这一年现有的内容会被新写的替换。确认重写？"
+        },
+        "save_friend": {
+          "api": "page_save_friend",
+          "version": "1",
+          "parameters": {
+            "payload": {
+              "type": "string",
+              "required": true,
+              "max_length": 65536
+            }
+          }
+        },
+        "remove_friend": {
+          "api": "page_remove_friend",
+          "version": "1",
+          "parameters": {
+            "payload": {
+              "type": "string",
+              "required": true,
+              "max_length": 65536
+            }
+          },
+          "confirmation": "这位朋友会从名单、计划和接下来的安排里消失，已写进往事的部分不变。确认删除？"
+        },
+        "write_friend": {
+          "api": "page_write_friend",
+          "version": "1",
+          "parameters": {
+            "payload": {
+              "type": "string",
+              "required": true,
+              "max_length": 65536
+            }
+          }
+        },
+        "replan": {
+          "api": "page_replan",
+          "version": "1",
+          "parameters": {
+            "payload": {
+              "type": "string",
+              "required": true,
+              "max_length": 65536
+            }
+          },
+          "confirmation": "今天剩下的打算会作废，从此刻重新排。已经发生的不变。确认？"
+        },
+        "retry_photo": {
+          "api": "page_retry_photo",
+          "version": "1",
+          "parameters": {
+            "payload": {
+              "type": "string",
+              "required": true,
+              "max_length": 65536
+            }
+          }
+        },
+        "save_plan": {
+          "api": "page_save_plan",
+          "version": "1",
+          "parameters": {
+            "payload": {
+              "type": "string",
+              "required": true,
+              "max_length": 65536
+            }
+          }
+        },
+        "cancel_plan": {
+          "api": "page_cancel_plan",
+          "version": "1",
+          "parameters": {
+            "payload": {
+              "type": "string",
+              "required": true,
+              "max_length": 65536
+            }
+          },
+          "confirmation": "确认取消这个计划？"
+        }
+      }
+    }
+  ]
+}

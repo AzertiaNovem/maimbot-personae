@@ -58,7 +58,7 @@ class Jobs:
 
     def start(self, persona_id: str, kind: str, title: str, body: Body) -> Dict[str, Any]:
         if self.busy(persona_id):
-            raise RuntimeError("这个角色还有任务在进行，请等它完成或先停止")
+            raise ValueError("这个角色还有任务在进行，请等它完成或先停止")
         progress = Progress(self._store, persona_id, kind, title)
         self._running[persona_id] = asyncio.create_task(self._run(progress, body), name=f"personae:{kind}")
         return progress.state

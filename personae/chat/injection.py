@@ -71,7 +71,9 @@ class Injection:
         now = context.now
         lines = [MARKER, *self._now_lines(context)]
         if away:
-            lines.append("你此刻没有在看手机，看不到这些消息，也不能回复。直接结束这一轮，等忙完再说。")
+            lines.append("你此刻没有在看手机，看不到这些消息，也不能回复。直接结束这一轮，等忙完再说。"
+                         "唯一的例外：对方明显遇到了急事，或者有伤害自己、人身安全方面的危险，"
+                         "就当作手机一直在震，调用 ask_to_stay，urgency 填 3，about 填 current。")
             return "\n".join(lines)
         today = self._today_lines(context, detailed=False)
         if today:
@@ -96,7 +98,7 @@ class Injection:
         today = self._today_lines(context, detailed=True)
         if today:
             lines.append("今天到现在：\n" + "\n".join(f"- {item}" for item in today[-8:]))
-        memories = self._recall.search(context.persona, context.now, query, limit=3, floor=4.0) if query.strip() else []
+        memories = self._recall.search(context.persona, context.now, query, limit=3, rarity=0.8) if query.strip() else []
         if memories:
             lines.append("你想起来的相关往事：\n" + "\n".join(f"- {item.show()[:320]}" for item in memories))
         lines.append("以上是你的真实处境。聊到了才提，不要主动汇报行程，也不要和它矛盾；没写到的经历不要编成确有其事。"

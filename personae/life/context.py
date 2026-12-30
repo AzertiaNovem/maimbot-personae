@@ -66,7 +66,7 @@ def gather(store: Store, clock: LifeClock, plans: Plans, persona: Persona, now: 
         raise ValueError("角色还没有档案")
     day = clock.day_of(now)
     start, end = clock.bounds(day)
-    trip = plans.current_trip(persona.id, day)
+    trip = plans.trip_on(persona.id, day)
     periods = store.all(PeriodRecord, persona.id, since=(day - timedelta(days=45)).isoformat())
     recent = [f"{item.start.isoformat()}：{item.summary}" for item in periods if item.level != "month"][-7:]
     recent = [f"{item.title or item.start.strftime('%Y-%m')}：{item.summary}"
