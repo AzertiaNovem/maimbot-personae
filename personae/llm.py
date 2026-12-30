@@ -21,6 +21,13 @@ _FENCE = re.compile(r"```(?:json)?\s*(.*?)```", re.S)
 _THINK = re.compile(r"<think>.*?</think>", re.S)
 
 
+# 每一步沿用哪个 MaiBot 任务的参数与时限。设置里填的是具体模型时也用它，
+# 否则 MaiBot 会改用“工具”任务的时限，在“回复”里调高超时便不起作用。
+_HOME_TASK: Dict[str, str] = {
+    "builder": "replyer", "planner": "planner", "interpreter": "replyer", "weaver": "replyer", "compactor": "utils"}
+_TASK_LABELS = {"replyer": "回复", "planner": "规划", "utils": "工具", "memory": "记忆", "learner": "学习", "fast_model": "快速", "vlm": "识图"}
+
+
 class ModelError(RuntimeError):
     """模型没有给出可用的结果。"""
 
@@ -59,6 +66,16 @@ class HostModels:
     def __init__(self, ctx: Any, route: Callable[[Step], str]) -> None:
         self._ctx = ctx
         self._route = route
+        self._tasks: List[str] = []
+
+    async def _target(self, step: Step) -> Dict[str, str]:
+        """设置里填的可能是任务名，也可能是具体模型名。"""
+        if not self._tasks:
+            self._tasks = await self._ctx.llm.get_available_models()
+        name = self._route(step).strip()
+        if not name or name in self._tasks:
+            return {"task_name": name or _HOME_TASK[step]}
+        return {"task_name": _HOME_TASK[step], "model_name": name}
 
     async def structured(self, step: Step, system: str, user: str, shape: Type[M], *,
                          check: Optional[Check] = None, temperature: Optional[float] = None) -> M:
@@ -87,13 +104,18 @@ class HostModels:
 
     async def _generate(self, step: Step, messages: List[Dict[str, str]], temperature: Optional[float]) -> str:
         try:
+            target = await self._target(step)
             result = await self._ctx.llm.generate(
-                prompt=messages, model=self._route(step), temperature=temperature, timeout_ms=_TIMEOUT_MS)
+                prompt=messages, temperature=temperature, timeout_ms=_TIMEOUT_MS, **target)
         except Exception as error:
             # 超时、断线等传输错误与“模型没答好”同样处理：由调用方决定重试还是照草稿过。
             raise ModelError(f"{step} 没能调用模型：{error or type(error).__name__}") from error
         if not result.get("success"):
-            raise ModelError(f"{step} 调用模型失败：{result.get('error') or result.get('response') or '未知原因'}")
+            reason = str(result.get("error") or result.get("response") or "未知原因")
+            if "硬超时" in reason:
+                task = _TASK_LABELS.get(target["task_name"], target["task_name"])
+                reason += f"。这是 MaiBot 给「{task}」任务设的时限：在模型配置的「分工」里点开「{task}」，把「超时」调高后再试"
+            raise ModelError(f"{step} 调用模型失败：{reason}")
         text = str(result.get("response") or "")
         if not text.strip():
             raise ModelError(f"{step} 返回了空内容")

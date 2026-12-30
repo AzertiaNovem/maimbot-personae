@@ -33,6 +33,7 @@
   ],
   "capabilities": [
     "llm.generate",
+    "llm.get_available_models",
     "send.image",
     "api.call",
     "personality.get_current",

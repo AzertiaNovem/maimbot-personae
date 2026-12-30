@@ -18,6 +18,11 @@ def outline(_system, _user):
         "chapters": [{"start_year": 2020, "end_year": 2023, "theme": "小", "place": "泉州"},
                      {"start_year": 2024, "end_year": 2026, "theme": "大", "place": "杭州"}],
         "threads": ["一把口琴"],
+    }
+
+
+def roster(_system, _user):
+    return {
         "friends": [{"name": "周渡", "met_year": 2022, "channel": "both", "city": "杭州", "sketch": "同桌"},
                     {"name": "阿鳐", "met_year": 2025, "channel": "online", "city": "哈尔滨", "needs_travel": True, "sketch": "网友"}],
     }
@@ -53,7 +58,7 @@ def test_long_lives_merge_only_the_early_years():
 
 async def test_build_writes_outline_friends_and_every_year(store, draft):
     models = FakeModels()
-    models.answers = {"LifeOutline": outline, "Portrait": friend, "Year": year}
+    models.answers = {"LifeOutline": outline, "Roster": roster, "Portrait": friend, "Year": year}
     await Builder(store, models, lambda: TODAY).build(draft.id, Progress(store, draft.id, "build", "写"))
     assert [item.start_year for item in store.all(YearRecord, draft.id)] == list(range(2020, 2027))
     assert {item.name for item in store.all(Friend, draft.id)} == {"周渡", "阿鳐"}
@@ -73,7 +78,7 @@ async def test_interrupted_build_resumes_without_rewriting(store, draft):
         written.append(1)
         return year(system, user)
 
-    models.answers = {"LifeOutline": outline, "Portrait": friend, "Year": flaky}
+    models.answers = {"LifeOutline": outline, "Roster": roster, "Portrait": friend, "Year": flaky}
     builder = Builder(store, models, lambda: TODAY)
     jobs = Jobs(store)
     jobs.start(draft.id, "build", "写", lambda progress: builder.build(draft.id, progress))
@@ -89,9 +94,24 @@ async def test_interrupted_build_resumes_without_rewriting(store, draft):
     assert len(models.of("LifeOutline")) == 1 and len(models.of("Portrait")) == 2
 
 
+async def test_roster_is_retried_without_redoing_the_chapters(store, draft):
+    models = FakeModels()
+
+    def timeout(_system, _user):
+        raise ModelError("触发硬超时")
+
+    models.answers = {"LifeOutline": outline, "Roster": timeout, "Portrait": friend, "Year": year}
+    builder = Builder(store, models, lambda: TODAY)
+    with pytest.raises(ModelError):
+        await builder.build(draft.id, Progress(store, draft.id, "build", "写"))
+    models.answers["Roster"] = roster
+    await builder.build(draft.id, Progress(store, draft.id, "build", "写"))
+    assert len(models.of("LifeOutline")) == 1 and {item.name for item in store.all(Friend, draft.id)} == {"周渡", "阿鳐"}
+
+
 async def test_friend_cannot_appear_before_they_met(store, draft):
     models = FakeModels()
-    models.answers = {"LifeOutline": outline, "Portrait": friend, "Year": year}
+    models.answers = {"LifeOutline": outline, "Roster": roster, "Portrait": friend, "Year": year}
     builder = Builder(store, models, lambda: TODAY)
     await builder.build(draft.id, Progress(store, draft.id, "build", "写"))
     record = store.all(YearRecord, draft.id)[0]

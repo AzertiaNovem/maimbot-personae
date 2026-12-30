@@ -42,7 +42,7 @@ Off by default. In the settings under **照片**:
 | | Approximate model calls |
 |---|---|
 | Interview (once) | 1 per round, plus about 2 for the dossier; longer talks need more |
-| Writing the life story (once) | age + friends + 2, e.g. about 29 for a 22-year-old with 5 friends |
+| Writing the life story (once) | age + friends + 3, e.g. about 30 for a 22-year-old with 5 friends |
 | Per day | about 10 to 14, including 2 per story |
 
 Every step can use its own model. The cheapest savings are a small model for planning and archiving, or a lower daily story limit. Using two different models for reading and weaving makes the surprises stronger.
@@ -54,7 +54,7 @@ While the bot is away, each new private message still triggers one MaiBot planni
 A reasoning model can take minutes for one year or the life outline. The limits are MaiBot model settings, which a plugin is not allowed to change:
 
 1. **强制流式** (force streaming): edit the model you use, turn on 高级设置, then 强制流式. Text arrives as it is written, so the connection isn't dropped for being silent.
-2. **Task timeout:** under 模型功能分配, open 回复 (or whichever task you set for 写履历) and raise 超时, for example to 600 seconds. It limits the whole answer, streamed or not.
+2. **Task timeout:** under 分工, open 回复 and raise 超时, for example to 600 seconds. It limits the whole answer, streamed or not. If you set another task for 写履历, change that one; if you entered a model name, 回复 still applies.
 3. If it still disconnects, raise the provider's own 超时.
 
 Finished parts are kept. After changing the settings, press 接着写 to continue.

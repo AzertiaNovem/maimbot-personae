@@ -17,6 +17,9 @@ class Scripted:
         self.requests = []
         self.llm = self
 
+    async def get_available_models(self):
+        return ["planner", "replyer", "utils"]
+
     async def generate(self, prompt, **options):
         self.requests.append((prompt, options))
         reply = self.replies.pop(0)
@@ -25,8 +28,8 @@ class Scripted:
         return {"success": True, "response": reply} if isinstance(reply, str) else reply
 
 
-def ask(ctx, **options):
-    return HostModels(ctx, lambda step: f"task-{step}").structured("weaver", "系统", "用户", Shape, **options)
+def ask(ctx, route="utils", **options):
+    return HostModels(ctx, lambda step: route).structured("weaver", "系统", "用户", Shape, **options)
 
 
 @pytest.mark.parametrize("text", [
@@ -48,7 +51,7 @@ async def test_problems_are_sent_back_once_and_named():
     assert (await ask(ctx)).title == "够长了"
     retry = ctx.requests[1][0]
     assert [item["role"] for item in retry] == ["system", "user", "assistant", "user"] and "title" in retry[-1]["content"]
-    assert ctx.requests[0][1]["model"] == "task-weaver" and ctx.requests[0][1]["timeout_ms"] >= 30 * 60_000, "不能比用户在 MaiBot 里调高的硬超时更早放弃"
+    assert ctx.requests[0][1]["timeout_ms"] >= 30 * 60_000, "不能比用户在 MaiBot 里调高的硬超时更早放弃"
 
 
 async def test_custom_check_and_giving_up():
@@ -61,6 +64,26 @@ async def test_custom_check_and_giving_up():
 async def test_every_failure_becomes_a_model_error(failure):
     with pytest.raises(ModelError):
         await ask(Scripted(failure))
+
+
+@pytest.mark.parametrize(("route", "sent"), [
+    ("planner", {"task_name": "planner"}),
+    ("", {"task_name": "replyer"}),
+    ("6.3-astra", {"task_name": "replyer", "model_name": "6.3-astra"}),
+])
+async def test_a_model_name_keeps_the_limits_of_the_steps_own_task(route, sent):
+    ctx = Scripted('{"title": "好的"}')
+    await ask(ctx, route=route)
+    options = ctx.requests[0][1]
+    assert {key: options[key] for key in ("task_name", "model_name") if key in options} == sent
+
+
+async def test_time_limit_says_which_task_to_change():
+    failure = {"success": False, "error": "任务 'x' 模型 'y' 触发硬超时 180.0s"}
+    with pytest.raises(ModelError, match="点开「规划」，把「超时」调高"):
+        await ask(Scripted(failure), route="planner")
+    with pytest.raises(ModelError, match="点开「回复」"):
+        await ask(Scripted(failure), route="6.3-astra")
 
 
 def test_context_is_not_needed_until_a_call():

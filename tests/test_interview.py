@@ -102,7 +102,7 @@ async def test_facts_reach_the_life_story_but_not_the_interpreter(store, persona
     fresh = store.put(Persona(created_at=persona.created_at, dossier=persona.dossier, dossier_approved=True))
     await Builder(store, HostModels(host, lambda step: step), lambda: date(2026, 12, 28)).build(
         fresh.id, Progress(store, fresh.id, "build", "写"))
-    writing = [prompt for prompt in host.prompts if any(mark in prompt for mark in ("人生纲要，之后", "活生生的人", "日后回忆的依据"))]
+    writing = [prompt for prompt in host.prompts if any(mark in prompt for mark in ("人生纲要，之后", "仍有往来的朋友", "活生生的人", "日后回忆的依据"))]
     assert len(writing) == len(host.prompts) and all("银镯子" in prompt for prompt in writing)
 
 

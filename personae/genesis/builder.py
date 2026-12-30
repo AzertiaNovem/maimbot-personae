@@ -5,7 +5,7 @@ from typing import Callable, List, Optional, Tuple
 
 from ..jobs import Progress
 from ..llm import Models
-from ..models import Dossier, Friend, FriendSketch, LifeOutline, Persona, YearRecord
+from ..models import Dossier, Friend, FriendSketch, LifeOutline, Loose, Persona, YearRecord
 from ..prompts import HOUSE_RULES, JSON_ONLY, bullet, dossier_facts, dossier_text
 from ..store import Store
 
@@ -29,6 +29,10 @@ def year_spans(birth_year: int, current_year: int, limit: int = MAX_RECORDS) -> 
         end = birth_year + early_years * (index + 1) // pieces - 1
         spans.append((start, end))
     return spans + [(year, year) for year in range(early_end + 1, current_year + 1)]
+
+
+class Roster(Loose):
+    friends: List[FriendSketch]
 
 
 def _friend_text(friend: Friend) -> str:
@@ -62,19 +66,24 @@ class Builder:
         dossier = self._dossier(persona_id)
         today = self._today()
         spans = year_spans(dossier.birth().year, today.year)
-        total = 1 + dossier.friend_count + len(spans)
+        total = 2 + dossier.friend_count + len(spans)
 
         outline = self.outline(persona_id)
         if outline is None:
             progress.report("构思人生纲要", 0, total)
             outline = await self._write_outline(dossier, today)
-            outline.persona_id = persona_id
+            outline.persona_id, outline.friends, outline.roster_ready = persona_id, [], dossier.friend_count == 0
+            self._store.put(outline)
+        if not outline.roster_ready:
+            progress.report("想想它有哪些朋友", 1, total)
+            outline.friends = await self._write_roster(dossier, outline, today)
+            outline.roster_ready = True
             self._store.put(outline)
 
         for index, sketch in enumerate(outline.friends):
             if any(friend.name == sketch.name for friend in self._store.all(Friend, persona_id)):
                 continue
-            progress.report(f"认识朋友：{sketch.name}", 1 + index, total)
+            progress.report(f"认识朋友：{sketch.name}", 2 + index, total)
             await self.write_friend(persona_id, sketch)
 
         written = {(record.start_year, record.end_year) for record in self._store.all(YearRecord, persona_id)}
@@ -82,7 +91,7 @@ class Builder:
             if span in written:
                 continue
             label = str(span[0]) if span[0] == span[1] else f"{span[0]}–{span[1]}"
-            progress.report(f"写下 {label} 年", 1 + dossier.friend_count + index, total)
+            progress.report(f"写下 {label} 年", 2 + dossier.friend_count + index, total)
             await self.write_year(persona_id, span)
 
         persona = self._store.need(Persona, persona_id)
@@ -96,15 +105,12 @@ class Builder:
 - chapters：3 到 10 个阶段，首尾相接、不重叠，从 {birth_year} 年起到 {today.year} 年止。每段写清主题、地点和要点。
 - 作者写明的转折和说过的事实必须放在对应年份，没写年份的安排到最合理的时候。阶段之间要有因果，但不要让一切都服务于某个主题；留出走岔的路和不了了之的事。
 - threads：2 到 5 条贯穿多年的线索，例如一件旧物、一段断了又续的关系、一个反复失败的尝试。
-- friends：恰好 {dossier.friend_count} 位现在仍有往来的朋友。先满足作者的要求，其余的人在年龄、性格、相识方式上彼此拉开差距，
-  不要全是同学。channel 填 online（主要在网上）、offline（主要当面）或 both。住在别的城市、见面要专程出行的，needs_travel 填 true。
-  至少考虑一位相处并不总是愉快的朋友。
+- 只定骨架，每个要点一句话。朋友名单和逐年的细节之后会另写，这里不用展开。
 {HOUSE_RULES}
 {JSON_ONLY}
 格式：{{"chapters": [{{"start_year": 0, "end_year": 0, "theme": "", "place": "", "key_points": [""]}}],
-"threads": [""],
-"friends": [{{"name": "", "met_year": 0, "channel": "both", "city": "", "needs_travel": false, "sketch": "是谁、怎么认识、为什么留了下来"}}]}}"""
-        user = f"{dossier_text(dossier, today)}\n作者说过的事实：\n{dossier_facts(dossier)}\n作者对朋友的要求：{dossier.friend_wishes or '没有特别要求'}"
+"threads": [""]}}"""
+        user = f"{dossier_text(dossier, today)}\n作者说过的事实：\n{dossier_facts(dossier)}"
 
         def check(outline: LifeOutline) -> List[str]:
             problems: List[str] = []
@@ -116,19 +122,44 @@ class Builder:
             for before, after in zip(chapters, chapters[1:], strict=False):
                 if after.start_year not in (before.end_year, before.end_year + 1):
                     problems.append(f"{before.end_year} 与 {after.start_year} 之间的阶段没有衔接好")
-            if len(outline.friends) != dossier.friend_count:
-                problems.append(f"friends 要恰好 {dossier.friend_count} 位")
-            names = [friend.name for friend in outline.friends]
+            return problems
+
+        return await self._models.structured("builder", system, user, LifeOutline, check=check)
+
+    async def _write_roster(self, dossier: Dossier, outline: LifeOutline, today: date) -> List[FriendSketch]:
+        """定下朋友名单。与人生阶段分开写：两件事挤在一次回答里，会思考的模型很容易超时。"""
+        birth_year = dossier.birth().year
+        system = f"""为一个角色定下 {dossier.friend_count} 位现在仍有往来的朋友，之后会逐一展开。
+- 恰好 {dossier.friend_count} 位。先满足作者的要求，其余的人在年龄、性格、相识方式上彼此拉开差距，不要全是同学。
+- met_year 要与人生阶段对得上，在 {birth_year} 到 {today.year} 之间。
+- channel 填 online（主要在网上）、offline（主要当面）或 both。住在别的城市、见面要专程出行的，needs_travel 填 true。
+- 至少考虑一位相处并不总是愉快的朋友。sketch 两三句话即可，不用展开。
+{HOUSE_RULES}
+{JSON_ONLY}
+格式：{{"friends": [{{"name": "", "met_year": 0, "channel": "both", "city": "", "needs_travel": false, "sketch": "是谁、怎么认识、为什么留了下来"}}]}}"""
+        user = f"""{dossier_text(dossier, today)}
+作者说过的事实：
+{dossier_facts(dossier)}
+作者对朋友的要求：{dossier.friend_wishes or '没有特别要求'}
+
+人生阶段：
+{bullet(f"{c.start_year}–{c.end_year} {c.theme}（{c.place}）" for c in outline.chapters)}
+贯穿多年的线索：
+{bullet(outline.threads)}"""
+
+        def check(roster: Roster) -> List[str]:
+            problems = [] if len(roster.friends) == dossier.friend_count else [f"friends 要恰好 {dossier.friend_count} 位"]
+            names = [friend.name for friend in roster.friends]
             if len(set(names)) != len(names):
                 problems.append("朋友不能重名")
-            for friend in outline.friends:
+            for friend in roster.friends:
                 if not birth_year <= friend.met_year <= today.year:
                     problems.append(f"{friend.name} 的相识年份不在角色的人生范围内")
                 if friend.needs_travel and friend.city == dossier.city:
                     problems.append(f"{friend.name} 与角色同城，needs_travel 应为 false")
             return problems
 
-        return await self._models.structured("builder", system, user, LifeOutline, check=check)
+        return (await self._models.structured("builder", system, user, Roster, check=check)).friends
 
     async def write_friend(self, persona_id: str, sketch: FriendSketch, replace: Optional[Friend] = None) -> Friend:
         dossier = self._dossier(persona_id)
