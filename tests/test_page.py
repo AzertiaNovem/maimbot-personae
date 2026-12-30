@@ -50,7 +50,7 @@ async def test_interview_to_activation(page, store):
     page.save_interview(body(made, answers=ANSWERS))
     page.start_follow_ups(body(made))
     await finish(page, made)
-    assert store.need(Persona, made).host_persona == "温柔\n简短" and len(page.interview(made)["follow_ups"]) == 3
+    assert store.need(Persona, made).host_persona == "温柔\n简短" and page.interview(made)["follow_ups"]
     page.start_dossier(body(made))
     await finish(page, made)
     dossier = page.interview(made)["dossier"]

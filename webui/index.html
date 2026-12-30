@@ -135,6 +135,7 @@ const act = (alias, body) => call('action', alias, body === undefined ? undefine
 const doing = work => async event => {
   const target = event.currentTarget;
   target.disabled = true;
+  $('#toast').hidden = true; // 上一次的提示已经过时
   try { await work(); } catch (error) { if (error.message) toast(error.message, true); } finally { target.disabled = false; }
 };
 
@@ -237,22 +238,27 @@ const DOSSIER = [
   ['occupation', '身份', 'wide'], ['nature', '一句话性情', 'wide', '解牌的模型只看得到姓名、年龄、性别、身份、城市和这一句'],
   ['temperament', '脾气与习惯', 'area'], ['family', '家庭', 'area'], ['likes', '喜好', 'area'], ['appearance', '外貌', 'area'],
   ['turning_points', '人生转折', 'area'], ['friend_wishes', '对朋友的要求', 'area'], ['world', '世界观', 'area'], ['tone', '基调', 'area'],
-  ['taboos', '绝不触碰', 'area'], ['extra', '其他', 'area'], ['friend_count', '朋友人数', 'number']];
+  ['taboos', '绝不触碰', 'area'], ['extra', '其他', 'area'], ['friend_count', '朋友人数', 'number'],
+  ['facts', '你说过的事（一行一件）', 'area', '写履历时会逐条落实。记错的直接改，想补的加一行']];
 
 async function interviewView() {
   const data = await query('interview', {persona_id: state.id});
-  if (running(data.job)) { later(3000); return h('div', {class: 'stack'}, progress(data.job), h('p', {class: 'muted'}, '可以离开这个页面，写作会在后台继续。')); }
-  const answers = {}, followUps = [];
-  const collect = () => ({
+  const thinking = running(data.job) && data.job.kind === 'follow_ups';
+  if (thinking) later(1500);
+  else if (running(data.job)) { later(3000); return h('div', {class: 'stack'}, progress(data.job), h('p', {class: 'muted'}, '可以离开这个页面，写作会在后台继续。')); }
+  const locked = data.dossier_approved, closed = data.writing_started, begun = data.follow_ups.length > 0 || data.interview_over;
+
+  const answers = {}, replies = [];
+  // 只送改动过的追问回答：访谈可以很长，单次请求有大小限制。
+  const save = () => act('save_interview', {
     label: data.label === '新角色' ? '' : data.label,
     answers: Object.fromEntries(Object.entries(answers).map(([key, node]) => [key, node.value.trim()])),
-    follow_ups: followUps.map(([question, node]) => ({question, answer: node.value.trim()})),
+    replies: replies.map(([index, node]) => ({index, answer: node.value.trim()})).filter(item => item.answer !== data.follow_ups[item.index].answer),
   });
-  const save = () => act('save_interview', collect());
-  const locked = data.dossier_approved;
+  const next = insist => doing(async () => { await save(); await act('follow_ups', {insist}); await show(); });
+  const finish = doing(async () => { await save(); await act('dossier', {}); await show(); });
 
-  const questions = h('section', {class: 'panel stack'},
-    h('div', {class: 'row between'}, h('h2', {}, '一、说说它'), h('span', {class: 'muted small'}, '带 * 的必答，其余留空会替你补上')),
+  const opening = h('div', {class: 'stack'},
     data.host_persona && h('details', {}, h('summary', {class: 'muted'}, 'MaiBot 当前的人设也会一并参考'), h('p', {class: 'prose small'}, data.host_persona)),
     h('div', {class: 'fields'}, data.questions.map(item => {
       const value = data.answers[item.id] ?? '';
@@ -260,40 +266,62 @@ async function interviewView() {
       answers[item.id] = node;
       return field(item.title + (item.required ? ' *' : ''), node, {hint: item.hint, wide: item.kind === 'area'});
     })),
-    h('div', {class: 'row'},
+    !closed && !thinking && h('div', {class: 'row'},
       button('存草稿', doing(async () => { await save(); toast('存好了'); })),
-      button(data.follow_ups.length ? '再问我几个' : '下一步：追问我几个问题', doing(async () => { await save(); await act('follow_ups', {}); await show(); }),
-        data.follow_ups.length || locked ? '' : 'maibot-button-primary')));
+      !begun && button('下一步：开始访谈', next(false), 'maibot-button-primary')));
+  const questions = h('section', {class: 'panel stack'},
+    h('div', {class: 'row between'}, h('h2', {}, '一、说说它'), h('span', {class: 'muted small'}, '带 * 的必答，其余可以留到访谈里慢慢说')),
+    begun || thinking ? h('details', {}, h('summary', {class: 'muted'}, '看看或修改开场的回答'), h('div', {style: 'margin-top:12px'}, opening)) : opening);
 
-  const more = data.follow_ups.length > 0 && h('section', {class: 'panel stack'},
-    h('h2', {}, '二、追问'),
-    data.follow_ups.map(item => { const node = area(item.answer, {rows: 2}); followUps.push([item.question, node]); return field(item.question, node, {wide: true}); }),
-    h('div', {class: 'row'}, button(data.dossier ? '重新整理档案' : '下一步：整理成档案', doing(async () => { await save(); await act('dossier', {}); await show(); }),
-      data.dossier ? '' : 'maibot-button-primary')));
+  const answerBox = (item, index) => { const node = area(item.answer, {rows: 3}); replies.push([index, node]); return field(item.question, node, {wide: true}); };
+  const asked = data.follow_ups.map((item, index) => [item, index]);
+  const latest = asked.length ? asked.at(-1)[0].round : 0;
+  // 采访者说够了以后，最后一轮也算聊过的。
+  const open = data.interview_over || thinking ? [] : asked.filter(([item]) => item.round === latest);
+  const past = asked.filter(entry => !open.includes(entry));
+  const talk = (begun || thinking) && h('section', {class: 'panel stack'},
+    h('div', {class: 'row between'}, h('h2', {}, '二、访谈'), past.length > 0 && h('span', {class: 'muted small'}, `已经聊过 ${past.length} 个问题`)),
+    thinking ? h('p', {class: 'muted', role: 'status'}, '正在读你的回答，想接下来问什么…')
+      : h('div', {class: 'stack'},
+        data.interview_note && h('p', {class: 'notice prose'}, data.interview_note),
+        open.map(([item, index]) => answerBox(item, index)),
+        !closed && (data.interview_over
+          ? h('div', {class: 'row'}, button(data.dossier ? '重新整理档案' : '整理成档案', finish, data.dossier ? '' : 'maibot-button-primary'), button('我还想再聊聊', next(true)))
+          : h('div', {class: 'tight'},
+            h('div', {class: 'row'}, button('继续', next(false), data.dossier ? '' : 'maibot-button-primary'), button(data.dossier ? '够了，重新整理档案' : '够了，整理成档案', finish)),
+            h('span', {class: 'muted small'}, '问题没有数量上限。不想答的留空就是跳过，什么时候停都行。')))),
+    past.length > 0 && h('details', {}, h('summary', {class: 'muted'}, '看看或修改聊过的内容'),
+      h('div', {class: 'stack', style: 'margin-top:12px'}, past.map(([item, index]) => answerBox(item, index)),
+        !closed && !thinking && h('div', {class: 'row'}, button('保存改动', doing(async () => { await save(); await show(); toast('存好了'); }))))));
 
   const form = {};
-  const readDossier = () => ({...data.dossier, ...Object.fromEntries(Object.entries(form).map(([key, node]) =>
-    [key, key === 'friend_count' ? Number(node.value || 0) : node.value.trim()]))});
-  const dossier = data.dossier && h('section', {class: 'panel stack'},
-    h('div', {class: 'tight'}, h('h2', {}, '三、角色档案'), h('p', {class: 'muted'}, locked ? '以后写的一切都以它为准。改动只影响之后的内容。' : '这是之后所有内容的依据，请逐项看过再确认。')),
+  const readDossier = () => {
+    const read = Object.fromEntries(Object.entries(form).map(([key, node]) => [key, key === 'friend_count' ? Number(node.value || 0) : node.value.trim()]));
+    const facts = lines(read.facts), body = {dossier: {...data.dossier, ...read, facts: []}, approve: true};
+    if (facts.join('\n') !== data.dossier.facts.join('\n')) body.facts = facts;
+    return body;
+  };
+  const dossier = data.dossier && !thinking && h('section', {class: 'panel stack'},
+    h('div', {class: 'tight'}, h('h2', {}, '三、角色档案'), h('p', {class: 'muted'}, locked ? '以后写的一切都以它为准。改动只影响之后的内容。' : '这是之后所有内容的依据，请逐项看过再确认。想补充的话，也可以回到下面的访谈继续聊。')),
     h('div', {class: 'fields'}, DOSSIER.map(([key, label, kind, hint]) => {
-      const value = data.dossier[key];
-      form[key] = kind === 'area' ? area(value) : input(value, {type: kind === 'date' || kind === 'number' ? kind : 'text', min: kind === 'number' ? 0 : undefined, max: kind === 'number' ? 12 : undefined});
+      const value = key === 'facts' ? data.dossier.facts.join('\n') : data.dossier[key];
+      form[key] = kind === 'area' ? area(value, key === 'facts' ? {rows: Math.min(16, Math.max(4, data.dossier.facts.length + 1))} : {})
+        : input(value, {type: kind === 'date' || kind === 'number' ? kind : 'text', min: kind === 'number' ? 0 : undefined, max: kind === 'number' ? 12 : undefined});
       return field(label, form[key], {hint, wide: kind === 'area' || kind === 'wide'});
     })),
     h('div', {class: 'row'}, button(locked ? '保存改动' : '确认档案', doing(async () => {
-      await act('save_dossier', {dossier: readDossier(), approve: true}); await show(); toast(locked ? '存好了' : '档案定下来了');
+      await act('save_dossier', readDossier()); await show(); toast(locked ? '存好了' : '档案定下来了');
     }), locked ? '' : 'maibot-button-primary')));
 
   const years = data.dossier ? new Date().getFullYear() - Number(data.dossier.birth_date.slice(0, 4)) + 1 : 0;
-  const build = locked && h('section', {class: 'panel stack'},
+  const build = locked && !thinking && h('section', {class: 'panel stack'},
     h('h2', {}, '四、写下履历'),
     data.status === 'ready'
       ? h('p', {}, '履历写好了。去「年表」和「朋友」看看，可以改任何一处；满意了就点上方的「启用」。')
-      : h('p', {class: 'prose'}, `会依次写出人生纲要、${data.dossier.friend_count} 位朋友和 ${Math.min(years, 60)} 份年度记录，大约调用模型 ${1 + data.dossier.friend_count + Math.min(years, 60)} 次，需要一段时间。每写完一份就存一份，可以随时停下。`),
-    data.status !== 'ready' && h('div', {class: 'row'}, button(data.job && data.job.kind === 'build' ? '接着写' : '开始写', doing(async () => { await act('build', {}); await show(); }), 'maibot-button-primary')));
+      : h('p', {class: 'prose'}, `会依次写出人生纲要、${data.dossier.friend_count} 位朋友和 ${Math.min(years, 60)} 份年度记录，大约调用模型 ${1 + data.dossier.friend_count + Math.min(years, 60)} 次，需要一段时间。每写完一份就存一份，可以随时停下。${closed ? '' : '开始写以后，访谈就到此为止，再想补充要直接改档案、年表或朋友。'}`),
+    data.status !== 'ready' && h('div', {class: 'row'}, button(closed ? '接着写' : '开始写', doing(async () => { await act('build', {}); await show(); }), 'maibot-button-primary')));
 
-  return h('div', {class: 'stack'}, progress(data.job), build, dossier, more, questions);
+  return h('div', {class: 'stack'}, thinking ? '' : progress(data.job), build, dossier, talk, questions);
 }
 
 // ---------------------------------------------------------------- 年表

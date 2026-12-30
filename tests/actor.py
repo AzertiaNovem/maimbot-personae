@@ -15,7 +15,8 @@ class Actor:
     def answer(self, system: str, user: str) -> str | None:
         """不是本插件的提示词时返回 None。"""
         for mark, reply in (
-            ("你在采访一位作者", self.follow_ups), ("把下面这次访谈整理成角色档案", self.dossier),
+            ("你在采访一位作者", self.next_round), ("把下面这次访谈整理成角色档案", self.dossier),
+            ("摘出作者说过的事实", self.facts),
             ("为一个角色规划从", self.outline), ("把一位朋友写成活生生的人", self.friend),
             ("作为它日后回忆的依据。读者是角色自己", self.year), ("你替一个角色安排它自己的一天", self.sketch),
             ("时间走到了一段新的安排", self.settle), ("你是替人解牌的", self.read), ("一位素不相识的解牌人", self.weave),
@@ -28,8 +29,20 @@ class Actor:
 
     # ------------------------------------------------ 履历
 
-    def follow_ups(self, _system: str, _user: str) -> Dict[str, Any]:
-        return {"questions": ["从泉州搬到杭州是哪一年，谁先提出来的？", "它有没有一件到现在都没跟家里说的事？", "那把口琴后来去了哪里？"]}
+    ROUNDS = [["从泉州搬到杭州是哪一年？", "是谁先提出来的？"], ["它有没有一件到现在都没跟家里说的事？"], ["那把口琴后来去了哪里？"]]
+
+    def next_round(self, system: str, user: str) -> Dict[str, Any]:
+        """问完三轮就觉得够了；作者还想聊时总能再想出新的。"""
+        asked = user.count("追问：")
+        for questions in self.ROUNDS:
+            if f"追问：{questions[0]}" not in user:
+                return {"enough": False, "questions": questions, "note": "搬家和家里的事还不太清楚。"}
+        if "作者还想继续聊" in system:
+            return {"enough": False, "questions": [f"第 {asked + 1} 个问题：它最近一次哭是什么时候？"], "note": "那再聊聊没说到的。"}
+        return {"enough": True, "questions": [], "note": "从泉州到杭州的来龙去脉都清楚了，可以动笔了。"}
+
+    def facts(self, _system: str, user: str) -> Dict[str, Any]:
+        return {"facts": [f"{question.rstrip('？')}：{answer}" for question, answer in re.findall(r"问：(.+)\n答：(.+)", user)]}
 
     def dossier(self, _system: str, user: str) -> Dict[str, Any]:
         name = re.search(r"问：它叫什么名字？\n答：(.+)", user).group(1)

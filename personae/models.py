@@ -63,6 +63,7 @@ class Dossier(Loose):
     friend_wishes: str = ""
     friend_count: int = Field(default=5, ge=0, le=12)
     extra: str = ""
+    facts: List[str] = Field(default_factory=list, description="访谈里说过的具体事实，一条一件，写履历时逐条落实")
 
     def birth(self) -> date:
         return date.fromisoformat(self.birth_date)
@@ -90,8 +91,11 @@ class BasicProfile:
 
 
 class FollowUp(Loose):
+    """访谈中的一问一答。只追加不删除，因此下标就是它的编号；答案留空表示作者跳过了。"""
+
     question: str
     answer: str = ""
+    round: int = 0
 
 
 class Persona(Record):
@@ -102,6 +106,8 @@ class Persona(Record):
     status: Literal["draft", "ready"] = "draft"
     answers: Dict[str, str] = Field(default_factory=dict)
     follow_ups: List[FollowUp] = Field(default_factory=list)
+    interview_over: bool = Field(default=False, description="采访者认为已经问够了；作者仍可以继续")
+    interview_note: str = Field(default="", description="采访者此刻的想法：还想弄清什么，或为什么够了")
     host_persona: str = Field(default="", description="访谈开始时 MaiBot 当前人设的文字")
     dossier: Optional[Dossier] = None
     dossier_approved: bool = False

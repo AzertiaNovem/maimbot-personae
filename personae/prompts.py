@@ -15,6 +15,11 @@ HOUSE_RULES = """写作准则：
 JSON_ONLY = "只输出一个 JSON 对象，不要解释，不要代码块。所有文字使用简体中文，字符串里的引号用「」。"
 
 
+def dossier_facts(dossier: Dossier) -> str:
+    """访谈里说过的具体事实。只在写履历时给出：日常生活从写好的履历里回忆，不必每次都带上。"""
+    return bullet(dossier.facts, empty="（没有额外的事实）")
+
+
 def dossier_text(dossier: Dossier, today: date) -> str:
     rows = [
         ("姓名", dossier.name), ("性别", dossier.gender),

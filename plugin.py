@@ -364,7 +364,7 @@ class PersonaePlugin(MaiBotPlugin):
     async def page_save_interview(self, payload: str) -> Dict[str, Any]:
         return await self._serve(lambda: self._page.save_interview(payload))
 
-    @API("page_follow_ups", description="页面：生成追问")
+    @API("page_follow_ups", description="页面：问下一轮问题")
     async def page_follow_ups(self, payload: str) -> Dict[str, Any]:
         return await self._serve(lambda: self._page.start_follow_ups(payload))
 

@@ -20,7 +20,7 @@ class ModelsSection(PluginConfigBase):
     __ui_order__ = 1
 
     builder: str = Field(default="replyer", description="撰写履历", json_schema_extra={
-        "label": "写履历", "hint": "访谈追问、角色档案、人生纲要、朋友与逐年记录。建议用文笔好、上下文长的模型。"})
+        "label": "写履历", "hint": "访谈提问、角色档案、人生纲要、朋友与逐年记录。建议用文笔好、上下文长的模型。"})
     planner: str = Field(default="planner", description="安排每天", json_schema_extra={
         "label": "排日程", "hint": "清晨的草稿，以及每段时间开始时的落实。"})
     interpreter: str = Field(default="replyer", description="解读牌面", json_schema_extra={

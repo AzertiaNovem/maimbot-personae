@@ -8,7 +8,7 @@ Requires MaiBot 1.5.x. Prompts, stories and the interface are in Chinese.
 
 ## What it does
 
-**It has a past.** Answer a dozen questions in the WebUI, a few follow-ups, and approve a character dossier. The plugin then writes a life outline, the friends, and a record for every single year: when, what it did, what it went through, who was there, which detail stuck. When the conversation turns to its past, the bot looks these up instead of improvising.
+**It has a past.** Answer a few opening questions in the WebUI, then sit for an interview with no question limit: each round follows up on your answers until the interviewer has enough to write from, or you say it is enough. Then approve a character dossier. The plugin then writes a life outline, the friends, and a record for every single year: when, what it did, what it went through, who was there, which detail stuck. When the conversation turns to its past, the bot looks these up instead of improvising.
 
 **It has friends.** Each one has a detailed story of how they met, a way of getting along, a closeness score, a manner of speaking, and is either online, offline or both. A friend in another city can only be met in person if a trip is actually planned.
 
@@ -25,7 +25,7 @@ Requires MaiBot 1.5.x. Prompts, stories and the interface are in Chinese.
 ## Getting started
 
 1. Install from the plugin market in the WebUI, or clone this repository into your bot's `plugins/` directory and restart.
-2. Open **人间履历** in the sidebar, choose **新建角色** (new character), and work through interview, follow-ups, dossier and life story. Writing runs in the background; if interrupted, press the button again to continue.
+2. Open **人间履历** in the sidebar, choose **新建角色** (new character), and work through interview, dossier and life story. Leave a question empty to skip it. You can keep talking after the interviewer is satisfied, or stop before it is. Everything you said is listed in the dossier and used when the life story is written. Writing runs in the background; if interrupted, press the button again to continue.
 3. Review **年表** (timeline) and **朋友** (friends). Edit anything, or rewrite a single year or person.
 4. Press **启用** (activate). Its life starts at that moment.
 5. To let it start conversations, choose chats under **主动分享** (sharing) in the plugin settings. **With none chosen it never speaks first**, but still answers when asked.
@@ -41,7 +41,8 @@ Off by default. In the settings under **照片**:
 
 | | Approximate model calls |
 |---|---|
-| Writing the life story (once) | age + friends + 3, e.g. about 31 for a 22-year-old with 5 friends |
+| Interview (once) | 1 per round, plus about 2 for the dossier; longer talks need more |
+| Writing the life story (once) | age + friends + 2, e.g. about 29 for a 22-year-old with 5 friends |
 | Per day | about 10 to 14, including 2 per story |
 
 Every step can use its own model. The cheapest savings are a small model for planning and archiving, or a lower daily story limit. Using two different models for reading and weaving makes the surprises stronger.
