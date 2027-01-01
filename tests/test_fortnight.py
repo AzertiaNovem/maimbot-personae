@@ -29,7 +29,7 @@ async def test_from_interview_to_a_fortnight_of_life(store, clock, hand, config)
 
     life = Life(store, clock, hand, config)
     life.engine._models = models
-    for part in (life.engine._planner, life.engine._weaver, life.engine._compactor):
+    for part in (life.engine._planner, life.engine._weaver, life.engine._compactor, life.bonds, life.outreach):
         part._models = models
     config.sharing.stream_ids = ["private-1"]
     await life.run_until("2027-01-06T06:00", minutes=10)
@@ -68,8 +68,7 @@ async def test_from_interview_to_a_fortnight_of_life(store, clock, hand, config)
     years = store.all(YearRecord, persona.id)
     assert len(years) == 23 and years[-1].source == "lived" and years[-1].age_label == "22 岁"
 
-    shares = [item for item in life.host.triggers if item["reason"] == "生活里刚发生的事"]
-    assert shares and all("你不知道" not in item["intent"] for item in shares)
+    assert life.host.triggers and all(item["stream_id"] == "private-1" for item in life.host.triggers)
     assert not life.recall.search(persona, clock.now(), "南极 企鹅")
 
     # 解牌人自始至终没有见过履历和朋友。
@@ -81,5 +80,7 @@ async def test_from_interview_to_a_fortnight_of_life(store, clock, hand, config)
     days = (date(2027, 1, 6) - date(2026, 12, 22)).days
     daily = len([prompt for prompt in host.prompts if any(mark in prompt for mark in (
         "你替一个角色安排", "时间走到了", "你是替人解牌的", "一位素不相识的解牌人", "把一天的流水"))]) / days
-    print(f"平均每天 {daily:.1f} 次模型调用")
+    social = len([prompt for prompt in host.prompts if "此刻的心思" in prompt or "相处模式" in prompt]) / days
+    print(f"平均每天 {daily:.1f} 次模型调用，另有 {social:.1f} 次用于想要不要找一个人说话")
+    assert social < 10
     assert daily < 14

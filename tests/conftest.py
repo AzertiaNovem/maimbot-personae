@@ -99,9 +99,16 @@ class FakeHost:
         del self.rules[rule_id]
 
     async def get_by_time_in_chat(self, chat_id: str, start_time: str, end_time: str, **options: Any) -> List[Dict[str, Any]]:
-        return [item for item in self.messages.get(chat_id, [])
-                if float(start_time) <= item["at"] <= float(end_time)
-                and not (options.get("filter_mai") and item.get("mine"))]
+        found = [item for item in self.messages.get(chat_id, [])
+                 if float(start_time) <= item["at"] <= float(end_time)
+                 and not (options.get("filter_mai") and item.get("mine"))]
+        return found[-options["limit"]:] if options.get("limit") else found
+
+    def say(self, chat_id: str, at: datetime, text: str, *, mine: bool = False, **extra: Any) -> None:
+        """聊天里多了一条消息。"""
+        rows = self.messages.setdefault(chat_id, [])
+        rows.append({"at": at.timestamp(), "timestamp": str(at.timestamp()), "mine": mine, "message_id": f"{chat_id}:{len(rows)}",
+                     "processed_plain_text": text, "message_info": {"user_info": {"user_nickname": "阿明"}}, **extra})
 
     async def trigger(self, stream_id: str, intent: str, **options: Any) -> Dict[str, Any]:
         self.triggers.append({"stream_id": stream_id, "intent": intent, **options})

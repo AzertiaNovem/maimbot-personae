@@ -99,6 +99,17 @@
             }
           }
         },
+        "bonds": {
+          "api": "page_bonds",
+          "version": "1",
+          "parameters": {
+            "persona_id": {
+              "type": "string",
+              "required": true,
+              "max_length": 64
+            }
+          }
+        },
         "photo": {
           "api": "page_photo",
           "version": "1",
@@ -319,6 +330,40 @@
             }
           },
           "confirmation": "确认取消这个计划？"
+        },
+        "save_bond": {
+          "api": "page_save_bond",
+          "version": "1",
+          "parameters": {
+            "payload": {
+              "type": "string",
+              "required": true,
+              "max_length": 65536
+            }
+          }
+        },
+        "observe": {
+          "api": "page_observe",
+          "version": "1",
+          "parameters": {
+            "payload": {
+              "type": "string",
+              "required": true,
+              "max_length": 65536
+            }
+          }
+        },
+        "cancel_date": {
+          "api": "page_cancel_date",
+          "version": "1",
+          "parameters": {
+            "payload": {
+              "type": "string",
+              "required": true,
+              "max_length": 65536
+            }
+          },
+          "confirmation": "这个约会作废，它不会自动去告诉对方。确认取消？"
         }
       }
     }

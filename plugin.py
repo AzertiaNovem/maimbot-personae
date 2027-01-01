@@ -10,16 +10,18 @@ from maibot_sdk.types import ErrorPolicy, HookMode, HookOrder, ToolParameterInfo
 from pydantic import ValidationError
 
 from .personae.chat.absence import Absence
+from .personae.chat.bonds import Bonds
 from .personae.chat.injection import MARKER, Injection, append_note
-from .personae.chat.sharing import Sharing
+from .personae.chat.outreach import Outreach
 from .personae.chat.streams import Streams
 from .personae.jobs import Jobs
+from .personae.life.appointments import Appointments, DateDraft
 from .personae.life.clock import LifeClock
 from .personae.life.engine import LifeEngine
 from .personae.life.plans import Plans
 from .personae.life.retention import EMERGENCY, Retention
 from .personae.llm import HostModels, describe
-from .personae.models import Block, Event, Friend, Persona, Photo, PlanDraft
+from .personae.models import Appointment, Block, Event, Friend, Persona, Photo, PlanDraft
 from .personae.page import PageService
 from .personae.photos import PhotoError, PhotoStudio
 from .personae.recall import Recall
@@ -97,10 +99,13 @@ class PersonaePlugin(MaiBotPlugin):
         self._photos = PhotoStudio(self.ctx, store, self.ctx.paths.data_dir / "photos", lambda: self.config.photos)
         self._injection = Injection(store, clock, self._recall)
         self._jobs = Jobs(store)
-        self._engine = LifeEngine(store, models, clock, self._plans, self._photos, self._absence,
-                                  Sharing(self.ctx, store, clock, self._absence, settings), settings)
+        self._bonds = Bonds(self.ctx, store, models, self._streams, settings)
+        self._appointments = Appointments(store, clock)
+        self._outreach = Outreach(self.ctx, store, clock, self._absence, self._bonds, self._appointments, models, settings)
+        self._engine = LifeEngine(store, models, clock, self._plans, self._photos, self._absence, self._bonds, self._outreach,
+                                  settings)
         self._page = PageService(self.ctx, store, models, self._jobs, clock, self._plans, self._engine, self._photos,
-                                 lambda: self._rivals)
+                                 self._bonds, self._appointments, self._streams, lambda: self._rivals)
         self._engine.start()
 
     async def _stop(self) -> None:
@@ -133,7 +138,9 @@ class PersonaePlugin(MaiBotPlugin):
             self._absence.note_unread(session_id, context.now)
         if not away and not self.config.chat.inject:
             return {"action": "continue"}
-        return {"action": "continue", "modified_kwargs": append_note(kwargs, self._injection.planner_note(context, away))}
+        together = self._outreach.note(persona.id, session_id)
+        return {"action": "continue",
+                "modified_kwargs": append_note(kwargs, self._injection.planner_note(context, away, together))}
 
     @HookHandler("maisaka.replyer.before_request", name="personae_replyer_note", mode=HookMode.BLOCKING,
                  order=HookOrder.LATE, error_policy=ErrorPolicy.SKIP)
@@ -150,7 +157,8 @@ class PersonaePlugin(MaiBotPlugin):
         if not self.config.chat.inject:
             return {"action": "continue"}
         query = f"{kwargs.get('match_text') or ''} {kwargs.get('reply_reason') or ''}"
-        note = self._injection.replyer_note(self._engine.context(persona, now), query)
+        note = self._injection.replyer_note(self._engine.context(persona, now), query,
+                                            self._outreach.note(persona.id, session_id))
         extra = str(kwargs.get("extra_prompt") or "")
         if MARKER in extra:
             return {"action": "continue"}
@@ -225,6 +233,70 @@ class PersonaePlugin(MaiBotPlugin):
         except ValueError as error:
             return _said(f"没有记下来：{error}", False)
         return _said(f"记下了：{plan.title}，{plan.start_date} 至 {plan.end_date}")
+
+    @Tool("agree_to_meet",
+          description="对方约你一起做点什么、而你也愿意时，把它定进自己的日程。返回走不开就照实告诉对方，另约时间。"
+                      "几天以上的旅行用 plan_ahead。",
+          parameters=[
+              _text("activity", "一起做什么，例如“同时看《千与千寻》”"),
+              _text("day", "日期 YYYY-MM-DD"),
+              _text("start_time", "开始 HH:MM"),
+              _text("end_time", "结束 HH:MM，说不准就按常理估一个"),
+              ToolParameterInfo(name="in_story", param_type=ToolParamType.BOOLEAN, required=False, default=False,
+                                description="是否在故事里见面（由你们在聊天里演出来）；隔着屏幕一起做填 false"),
+          ], core_tool=True)
+    async def agree_to_meet(self, activity: str, day: str, start_time: str, end_time: str, in_story: bool = False,
+                            stream_id: str = "", **kwargs: Any) -> Dict[str, Any]:
+        del kwargs
+        persona = self._living(stream_id)
+        if persona is None:
+            return _said("现在不能约时间", False)
+        bond = self._bonds.find(persona.id, stream_id)
+        if in_story and bond is not None and bond.meeting == "online":
+            return _said("你们只在线上一起做事，不在故事里见面。换个隔着屏幕也能一起做的。", False)
+        try:
+            draft = DateDraft(activity=activity, day=date.fromisoformat(day), start=start_time, end=end_time,
+                              meeting="in_story" if in_story else "online")
+            made = self._appointments.add(persona.id, stream_id, draft, self._clock.now(), proposed_by="user")
+        except ValidationError as error:
+            return _said("没有约成：" + "；".join(describe(error)), False)
+        except ValueError as error:
+            return _said(f"没有约成：{error}", False)
+        return _said(f"约好了：{self._appointments.describe(made)}（编号 {made.id}）。到时候你会准时来。")
+
+    @Tool("answer_invitation",
+          description="记下对方对约定的答复：你约了对方，对方答应、拒绝或想改时间；或者说定的约要取消、改期。"
+                      "改时间时把新的日期和起止时间写全。",
+          parameters=[
+              _text("invitation_id", "约定的编号，形如 appointment_xxxxxxxxxxxx"),
+              ToolParameterInfo(name="answer", description="accept 答应 / decline 拒绝或取消 / change 改时间",
+                                enum_values=["accept", "decline", "change"]),
+              _text("day", "改到哪天 YYYY-MM-DD", required=False),
+              _text("start_time", "新的开始 HH:MM", required=False),
+              _text("end_time", "新的结束 HH:MM", required=False),
+          ], core_tool=True)
+    async def answer_invitation(self, invitation_id: str, answer: str, day: str = "", start_time: str = "", end_time: str = "",
+                                stream_id: str = "", **kwargs: Any) -> Dict[str, Any]:
+        del kwargs
+        persona = self._living(stream_id)
+        if persona is None or self._store is None:
+            return _said("现在没有约定", False)
+        item = self._store.get(Appointment, invitation_id.strip())
+        if item is None or item.persona_id != persona.id or item.stream_id != stream_id or item.status not in ("proposed", "agreed"):
+            return _said("没有这个还作数的约定", False)
+        if answer == "decline":
+            self._appointments.decline(item)
+            return _said("记下了，这次不约了。大方一点，不要追问或换个说法再约。")
+        try:
+            moved = None
+            if answer == "change":
+                moved = DateDraft(activity=item.activity, day=date.fromisoformat(day), start=start_time, end=end_time, meeting=item.meeting)
+            self._appointments.accept(item, self._clock.now(), moved)
+        except ValidationError as error:
+            return _said("没有改成：" + "；".join(describe(error)), False)
+        except ValueError as error:
+            return _said(f"没有约成：{error}。照实告诉对方，看看换个时间。", False)
+        return _said(f"说定了：{self._appointments.describe(item)}。到时候你会准时来。")
 
     @Tool("ask_to_stay",
           description="对方挽留你、不想让你走、想让你推掉安排或晚点睡来陪他时，用它问问自己到底留不留。"
@@ -340,6 +412,10 @@ class PersonaePlugin(MaiBotPlugin):
     async def page_plans(self, persona_id: str) -> Dict[str, Any]:
         return await self._serve(lambda: self._page.plans(persona_id))
 
+    @API("page_bonds", description="页面：你们")
+    async def page_bonds(self, persona_id: str) -> Dict[str, Any]:
+        return await self._serve(lambda: self._page.bonds(persona_id))
+
     @API("page_photo", description="页面：照片缩略图")
     async def page_photo(self, photo_id: str) -> Dict[str, Any]:
         return await self._serve(lambda: self._page.photo(photo_id))
@@ -419,6 +495,18 @@ class PersonaePlugin(MaiBotPlugin):
     @API("page_cancel_plan", description="页面：取消计划")
     async def page_cancel_plan(self, payload: str) -> Dict[str, Any]:
         return await self._serve(lambda: self._page.cancel_plan(payload))
+
+    @API("page_save_bond", description="页面：保存相处方式")
+    async def page_save_bond(self, payload: str) -> Dict[str, Any]:
+        return await self._serve(lambda: self._page.save_bond(payload))
+
+    @API("page_observe", description="页面：重新观察相处方式")
+    async def page_observe(self, payload: str) -> Dict[str, Any]:
+        return await self._serve(lambda: self._page.observe(payload))
+
+    @API("page_cancel_date", description="页面：取消约定")
+    async def page_cancel_date(self, payload: str) -> Dict[str, Any]:
+        return await self._serve(lambda: self._page.cancel_date(payload))
 
 
 def create_plugin() -> PersonaePlugin:

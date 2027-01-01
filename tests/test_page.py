@@ -7,6 +7,7 @@ import json
 import pytest
 
 from personae_plugin.personae.jobs import Jobs
+from personae_plugin.personae.life.appointments import DateDraft
 from personae_plugin.personae.llm import HostModels
 from personae_plugin.personae.models import Friend, LongPlan, Persona, YearRecord
 from personae_plugin.personae.page import PageService
@@ -31,7 +32,7 @@ def life(store, clock, hand, config, persona) -> Life:
 def page(life, store, clock) -> PageService:
     models = HostModels(ActorHost(Actor()), lambda step: step)
     return PageService(SimpleNamespace(personality=Current()), store, models, Jobs(store), clock, life.plans, life.engine,
-                       life.photos, lambda: [])
+                       life.photos, life.bonds, life.appointments, life.streams, lambda: [])
 
 
 def body(persona_id: str, **more) -> str:
@@ -130,3 +131,25 @@ async def test_deleting_the_living_persona_stops_its_life(page, life, store, per
     assert store.active_persona() is None and store.personas() == []
     await life.at("2026-12-28T19:30")
     assert not life.absence.closed and not life.host.rules
+
+
+async def test_bond_page_edits_only_what_the_user_may_write(page, life, store, persona, config, hand):
+    assert (await page.bonds(persona.id))["bonds"] == []
+    config.sharing.stream_ids = ["private-1"]
+    bond = life.bonds.ensure(persona.id, "private-1")
+    bond.seen_pattern, bond.shared = "爱开玩笑", ["一起看过片"]
+    store.put(bond)
+    page.save_bond(body(persona.id, id=bond.id, name="小明", tempo="经常", meeting="in_story", seen_pattern="改不了"))
+    shown = (await page.bonds(persona.id))["bonds"][0]
+    assert (shown["name"], shown["pace"], shown["seen_pattern"], shown["shared"]) == ("小明", "经常", "爱开玩笑", ["一起看过片"])
+    with pytest.raises(ValueError):
+        page.save_bond(body(persona.id, id=bond.id, tempo="每分钟"))
+    page.observe(body(persona.id, id=bond.id))
+    await page._jobs.wait(persona.id)
+    assert "聊得还太少" in page.job(persona.id)["job"]["error"]
+    draft = DateDraft(activity="听歌", day=hand().date(), start="12:10", end="12:50")
+    item = life.appointments.add(persona.id, "private-1", draft, hand(), proposed_by="user")
+    page.cancel_date(body(persona.id, id=item.id))
+    assert (await page.bonds(persona.id))["bonds"][0]["dates"][0]["status"] == "declined"
+    with pytest.raises(ValueError, match="不作数"):
+        page.cancel_date(body(persona.id, id=item.id))

@@ -20,6 +20,7 @@ class Actor:
             ("为一个角色规划从", self.outline), ("位现在仍有往来的朋友", self.roster), ("把一位朋友写成活生生的人", self.friend),
             ("作为它日后回忆的依据。读者是角色自己", self.year), ("你替一个角色安排它自己的一天", self.sketch),
             ("时间走到了一段新的安排", self.settle), ("你是替人解牌的", self.read), ("一位素不相识的解牌人", self.weave),
+            ("此刻的心思。日子过着过着", self.decide), ("看出他们实际的相处模式", self.observe),
             ("把一天的流水整理成日记", self.day), ("天没有留下记录", self.gap), ("把一个月的日记并成一段", self.month),
             ("把一整年并成一份年度记录", self.whole_year)):
             if mark in system:
@@ -154,7 +155,22 @@ class Actor:
                 "place_kind": place if re.fullmatch(places, place) else "街上", "company": ids,
                 "company_mode": "none" if not ids else "online" if "连麦" in title else "in_person",
                 "attention": "away" if kind == "social" and "连麦" not in title else "glance" if kind in ("duty", "leisure") else "free",
-                "end": "", "story": allowed and kind in ("social", "leisure") and self.rng.random() < 0.7, "story_reason": "夜里人少"}
+                "end": "", "story": allowed and kind in ("social", "leisure") and self.rng.random() < 0.7, "story_reason": "夜里人少",
+                "reach_out": {"want": self.rng.choice([0, 0, 1, 2]), "kind": "chat", "thought": f"{title}的时候想起上次聊到一半的话"}
+                if "你在聊天软件里有来往的真人" in system else None}
+
+    def decide(self, system: str, user: str) -> Dict[str, Any]:
+        """晚上有空又还没约过，就约一次；否则随口说一句。"""
+        thought = re.search(r"冒出的念头（.+?）：(.+)", user).group(1)
+        hour = int(re.search(r"现在：.+ (\d\d):\d\d，你在", user).group(1))
+        if "你们的约定：\n（无）" in user and hour < 15:
+            year, month, day = map(int, re.search(r"现在：(\d+) 年 (\d+) 月 (\d+) 日", user).groups())
+            return {"reach": True, "kind": "invite", "message": "晚点一起连麦听歌吧", "invitation": {
+                "activity": "连麦听歌", "day": f"{year}-{month:02d}-{day:02d}", "start": "22:20", "end": "23:20", "meeting": "online"}}
+        return {"reach": True, "kind": "chat", "message": thought}
+
+    def observe(self, _system: str, _user: str) -> Dict[str, Any]:
+        return {"name": "阿明", "relation": "聊得来的网友", "pattern": "对方晚上话多，喜欢听她讲怪事，约了基本会来。", "tempo": "经常", "enjoys": ["连麦听歌"]}
 
     def read(self, _system: str, user: str) -> Dict[str, Any]:
         omens = re.search(r"兆词：(.+)", user).group(1).split("、")

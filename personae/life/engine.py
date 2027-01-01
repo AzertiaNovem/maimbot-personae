@@ -11,10 +11,11 @@ import asyncio
 import logging
 
 from ..chat.absence import Absence
+from ..chat.bonds import Bonds
 from ..chat.injection import current_block
-from ..chat.sharing import Sharing
+from ..chat.outreach import Impulse, Outreach
 from ..llm import ModelError, Models
-from ..models import BasicProfile, Block, DaySketch, Event, Friend, LongPlan, Persona, PeriodRecord, Photo, stamp
+from ..models import BasicProfile, Block, Bond, DaySketch, Event, Friend, LongPlan, Persona, PeriodRecord, Photo, stamp
 from ..oracle.caster import cast
 from ..oracle.interpreter import Scene, read
 from ..photos import PhotoStudio
@@ -36,14 +37,15 @@ SHORTEST_STORY = timedelta(minutes=25)
 
 class LifeEngine:
     def __init__(self, store: Store, models: Models, clock: LifeClock, plans: Plans, photos: PhotoStudio,
-                 absence: Absence, sharing: Sharing, settings: Callable[[], Any], rng: Optional[Random] = None) -> None:
+                 absence: Absence, bonds: Bonds, outreach: Outreach, settings: Callable[[], Any], rng: Optional[Random] = None) -> None:
         self._store = store
         self._models = models
         self._clock = clock
         self._plans = plans
         self._photos = photos
         self._absence = absence
-        self._sharing = sharing
+        self._bonds = bonds
+        self._outreach = outreach
         self._settings = settings
         self._rng = rng
         self._planner = DayPlanner(models, clock, plans)
@@ -128,7 +130,15 @@ class LifeEngine:
             self._advance(persona, blocks, now)
         self._develop_photos(persona, now)
         await self._absence.update(now, current_block(blocks, now))
-        await self._sharing.tick(persona, now)
+        await self._outreach.keep_dates(persona, now)
+        for bond in self._bonds.welcome(persona.id):
+            if self._bonds.due(bond, now):
+                self._spawn(f"了解 {bond.stream_id}", lambda due=bond: self._observe(persona, due))
+        if self._outreach.ready(persona, now):
+            self._spawn("想找人说话", lambda: self._outreach.run(persona, lambda: self.context(persona)))
+
+    async def _observe(self, persona: Persona, bond: Bond) -> None:
+        await self._bonds.observe(persona, bond, self._clock.now())
 
     def _sketch_of(self, persona_id: str, day: Any) -> Optional[DaySketch]:
         return next((item for item in self._store.all(DaySketch, persona_id, since=day.isoformat()) if item.day == day), None)
@@ -192,7 +202,8 @@ class LifeEngine:
         sketch = self._sketch_of(persona_id, self._clock.day_of(now))
         with self._store.transaction():
             for block in self._blocks(persona_id, now):
-                if block.status == "sketched":
+                if block.status == "sketched" or block.appointment_id:
+                    # 约好的事不会丢：新的一天排好后会重新让出时间。
                     self._store.delete(block)
                 elif block.status == "ongoing":
                     block.end = max(now.replace(second=0, microsecond=0), block.start + timedelta(minutes=1))
@@ -223,12 +234,13 @@ class LifeEngine:
         if block is None or block.status != "sketched":
             return
         following = next((item for item in context.blocks
-                          if item.start >= block.end and item.status == "sketched" and not item.fixed), None)
+                          if item.start >= block.end and item.status == "sketched" and not item.fixed and not item.appointment_id), None)
         adjacent = following if following is not None and following.start == block.end else None
+        people = await self._bonds.presence(persona_id, context.now)
         try:
             settled = await self._planner.settle(
                 context, block, adjacent, stories_left=self._stories_left(context),
-                days_since_story=self._days_since_story(context))
+                days_since_story=self._days_since_story(context), people=people)
         except ModelError as error:
             logger.warning("「%s」照草稿过：%s", block.title, error)
             settled = None
@@ -256,6 +268,8 @@ class LifeEngine:
                 setattr(fresh, name, getattr(settled, name))
             fresh.story_note = settled.story_reason
             self._store.put(fresh)
+        if settled.reach_out is not None and settled.reach_out.want and settled.reach_out.thought:
+            self._outreach.feel(Impulse(settled.reach_out.kind, settled.reach_out.thought, settled.reach_out.want, self._clock.now()))
         if fresh.story:
             await self._tell_fortune(persona, fresh)
 
@@ -303,7 +317,8 @@ class LifeEngine:
         if block.status in ("done", "cancelled", "missed"):
             return
         # 一直没被落实过，说明那段时间 MaiBot 没在运行。
-        block.status = "done" if block.status == "ongoing" or not self._planner.needs_settling(block) else "missed"
+        slipped = self._planner.needs_settling(block) or bool(block.appointment_id)
+        block.status = "done" if block.status == "ongoing" or not slipped else "missed"
         with self._store.transaction():
             self._store.put(block)
             if block.status == "missed":

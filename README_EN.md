@@ -18,6 +18,10 @@ Requires MaiBot 1.5.x. Prompts, stories and the interface are in Chinese.
 
 **It is not waiting for you.** During a film, an exam or sleep it really does not answer. Afterwards it looks at unread messages and decides whether to reply. You can ask it to stay. Sometimes it will, sometimes it won't: code rolls for it, weighing the commitment, how much you need it, and its independence. Each plan is rolled once, so pleading does not help. If you make clear that it is a real emergency, it always stays, and will drop what it is doing to look at its phone.
 
+**It reaches out.** While living its day it may think of you: a passing remark, something you mentioned, a strange thing that just happened, or a film to watch together. The thought comes from its life; whether it speaks depends on how the two of you get along. It reads your recent chats to learn who usually starts, how far jokes go and how often is welcome, and you can spell it out yourself. If you don't answer, it waits longer each time instead of chasing you.
+
+**It keeps dates.** It can invite you, or you can invite it. Once agreed, the time is set aside in its day, it turns up on time, and it remembers what you did together. If something gets in the way, it comes to apologise.
+
 **It travels.** Long-term plans such as trips, visits and exams can come from the bot, from an event, from a chat, or from you. During a trip its days take place there.
 
 **It remembers.** Days become diary entries, then months, then years. A finished year has the same form as the interview-written ones and is recalled the same way.
@@ -28,7 +32,7 @@ Requires MaiBot 1.5.x. Prompts, stories and the interface are in Chinese.
 2. Open **人间履历** in the sidebar, choose **新建角色** (new character), and work through interview, dossier and life story. Leave a question empty to skip it. You can keep talking after the interviewer is satisfied, or stop before it is. Everything you said is listed in the dossier and used when the life story is written. Writing runs in the background; if interrupted, press the button again to continue.
 3. Review **年表** (timeline) and **朋友** (friends). Edit anything, or rewrite a single year or person.
 4. Press **启用** (activate). Its life starts at that moment.
-5. To let it start conversations, choose chats under **主动分享** (sharing) in the plugin settings. **With none chosen it never speaks first**, but still answers when asked.
+5. To let it contact you, choose chats under **主动找人** in the plugin settings, then open the **你们** tab to see how it understands your relationship and add what to call you and where the limits are. **With none chosen it never speaks first**, but still answers when asked.
 
 ## Photos
 
@@ -43,7 +47,7 @@ Off by default. In the settings under **照片**:
 |---|---|
 | Interview (once) | 1 per round, plus about 2 for the dossier; longer talks need more |
 | Writing the life story (once) | age + friends + 3, e.g. about 30 for a 22-year-old with 5 friends |
-| Per day | about 10 to 14, including 2 per story |
+| Per day | about 10 to 14, including 2 per story, plus 2 to 5 for each person it may contact |
 
 Every step can use its own model. The cheapest savings are a small model for planning and archiving, or a lower daily story limit. Using two different models for reading and weaving makes the surprises stronger.
 
@@ -63,6 +67,7 @@ Finished parts are kept. After changing the settings, press 接着写 to continu
 
 - **Do not combine it with another schedule plugin** such as MaiTrace, mai-life or autonomous planning. Two lives contradict each other. The page warns when it finds one.
 - The life story, friends and events can come up in any chat, so the plugin never writes anyone's chat content into them.
+- For chats you allow it to contact, the last month of messages is sent to your configured model to learn how you get along. The result is used only in that chat. Other chats are not analysed.
 - Days when MaiBot was not running get one short, ordinary summary. No events are invented for them.
 - `忙碌方式` set to `soft` turns real silence off. The longest silence outside sleep is 90 minutes by default.
 - Data lives in `data/plugins/azertianovem.maimbot-personae/`. Back up `personae.db` and `photos/`.

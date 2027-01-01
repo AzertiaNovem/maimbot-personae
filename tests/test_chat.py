@@ -7,7 +7,7 @@ from personae_plugin.personae.chat.injection import append_note
 from personae_plugin.personae.life.retention import Retention, odds
 from personae_plugin.personae.models import Block, Event, Friend, Photo, StayDecision
 
-from life_kit import Life, settled, woven
+from life_kit import Life, settled
 
 
 class Dice(Random):
@@ -145,65 +145,6 @@ async def test_excluded_chats_are_never_blocked(life, persona, config):
     await life.run_until("2026-12-28T19:05", minutes=5)
     assert life.host.rules == {"personae-away:group-1": {"session_id": "group-1"}}
     assert not await life.absence.covers("private-1") and await life.absence.covers("group-1")
-
-
-# ------------------------------------------------ 分享
-
-
-async def test_nothing_is_volunteered_without_a_chosen_chat(life, persona):
-    life.models.answers["Settlement"] = settled(["看展"])
-    await life.run_until("2026-12-28T23:00")
-    assert life.host.triggers == []
-
-
-def calm(life):
-    """没有哪一刻非当场说不可。"""
-    episodes = woven()("", "")["episodes"]
-    life.models.answers["Weave"] = woven(episodes=[{**item, "urge": 1} for item in episodes])
-
-
-async def test_irresistible_moment_is_shared_while_it_is_happening(life, persona, config):
-    config.sharing.stream_ids = ["private-1"]
-    config.absence.mode = "soft"
-    life.models.answers["Settlement"] = settled(["看展"])
-    await life.run_until("2026-12-28T20:35")
-    assert len(life.host.triggers) == 1
-    intent = life.host.triggers[0]["intent"]
-    assert "塑料花" in intent and "send_life_photo" in intent and "没有按钮" not in intent
-    await life.run_until("2026-12-28T23:20")
-    assert len(life.host.triggers) == 1, "同一件事不再主动提第二次"
-
-
-async def test_story_is_offered_after_it_ends_and_only_once(life, persona, config):
-    calm(life)
-    config.sharing.stream_ids = ["private-1"]
-    life.models.answers["Settlement"] = settled(["看展"])
-    await life.run_until("2026-12-28T23:20")
-    shares = [item for item in life.host.triggers if item["reason"] == "生活里刚发生的事"]
-    assert len(shares) == 1 and "没有按钮" in shares[0]["intent"]
-
-
-async def test_unanswered_share_is_not_followed_by_another(life, persona, config):
-    config.sharing.stream_ids = ["private-1"]
-    now = life.hand()
-    life.store.set_fact(persona.id, "share_ledger", {"day": "2026-12-27", "count": 1, "last": now.timestamp() - 90000,
-                                                     "streams": {"private-1": now.timestamp() - 90000}})
-    life.host.messages["private-1"] = [{"at": now.timestamp() - 80000, "mine": True}]
-    life.models.answers["Settlement"] = settled(["看展"])
-    await life.run_until("2026-12-28T23:20")
-    assert not [item for item in life.host.triggers if item["reason"] == "生活里刚发生的事"]
-
-
-async def test_quiet_hours_hold_the_story_until_morning(life, persona, config):
-    config.sharing.stream_ids = ["private-1"]
-    config.sharing.quiet_start = "21:00"
-    calm(life)
-    life.models.answers["Settlement"] = settled(["看展"])
-    await life.run_until("2026-12-28T23:00")
-    assert not life.host.triggers
-    await life.run_until("2026-12-29T13:00")
-    assert [item["stream_id"] for item in life.host.triggers] == ["private-1"]
-    assert "你昨天遇到一件事" in life.host.triggers[0]["intent"]
 
 
 # ------------------------------------------------ 回忆与便条

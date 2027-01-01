@@ -1,7 +1,7 @@
 """聊天时带上生活：给规划器一张便条，给回复器补上现状和相关回忆。全部只读内存与本地库。"""
 
 from datetime import datetime, timedelta, timezone
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Sequence
 from uuid import uuid4
 
 from ..life.clock import LifeClock, day_label
@@ -67,7 +67,7 @@ class Injection:
                 for photo_id in episode.photo_ids
                 if (photo := self._store.get(Photo, photo_id)) is not None and photo.status == "ready"]
 
-    def planner_note(self, context: LifeContext, away: bool) -> str:
+    def planner_note(self, context: LifeContext, away: bool, together: Sequence[str] = ()) -> str:
         now = context.now
         lines = [MARKER, *self._now_lines(context)]
         if away:
@@ -83,6 +83,7 @@ class Injection:
             lines.append("今天拍的照片（聊到时可用 send_life_photo 发）：" + "；".join(photos))
         if context.plan_lines:
             lines.append("放在心上的计划：" + "；".join(context.plan_lines))
+        lines += together
         coming = next_block(context.blocks, now)
         if coming is not None and coming.start - now <= SOON and (coming.attention != "free" or coming.commitment > 0):
             lines.append(f"{self._clock.show(coming.start)} 就要去{coming.title}了。正聊着的话，记得自然地说一声。")
@@ -90,14 +91,16 @@ class Injection:
             "你有自己的日子，不是在等人发消息。可以晚点回、简短地回，也可以不回。"
             "对方舍不得你走、想让你留下来陪他，或者想让你推掉安排时，先调用 ask_to_stay，照它给的结果去做，不要自己答应或拒绝。"
             "聊到你的过去、朋友或经历而手边没有依据时，用 recall_my_life 想一想再说，不要现编。"
-            "约定了几天以后的事，用 plan_ahead 记下来。")
+            "约定了几天以后的事，用 plan_ahead 记下来。"
+            "对方约你一起做点什么、而你也愿意时，用 agree_to_meet 定下时间；它说走不开就照实告诉对方，另约时间。")
         return "\n".join(lines)
 
-    def replyer_note(self, context: LifeContext, query: str) -> str:
+    def replyer_note(self, context: LifeContext, query: str, together: Sequence[str] = ()) -> str:
         lines = [MARKER, *self._now_lines(context)]
         today = self._today_lines(context, detailed=True)
         if today:
             lines.append("今天到现在：\n" + "\n".join(f"- {item}" for item in today[-8:]))
+        lines += together
         memories = self._recall.search(context.persona, context.now, query, limit=3, rarity=0.8) if query.strip() else []
         if memories:
             lines.append("你想起来的相关往事：\n" + "\n".join(f"- {item.show()[:320]}" for item in memories))

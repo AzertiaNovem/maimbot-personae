@@ -97,5 +97,5 @@ async def test_failure_is_recorded_and_the_story_still_gets_told(life, persona, 
     await life.run_until("2026-12-28T23:20")
     photo = life.store.all(Photo, persona.id)[0]
     assert photo.status == "failed" and "500" in photo.error
-    shares = [item for item in life.host.triggers if item["reason"] == "生活里刚发生的事"]
+    shares = life.host.triggers
     assert len(shares) == 1 and "send_life_photo" not in shares[0]["intent"]

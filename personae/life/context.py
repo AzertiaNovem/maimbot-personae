@@ -5,7 +5,7 @@ from datetime import date, datetime, timedelta
 from typing import Dict, List
 
 from ..models import (
-    Block, Dossier, Event, Friend, Persona, PeriodRecord, YearRecord, stamp,
+    Appointment, Block, Dossier, Event, Friend, Persona, PeriodRecord, YearRecord, stamp,
 )
 from ..prompts import bullet, dossier_text, friend_line
 from ..store import Store
@@ -29,6 +29,7 @@ class LifeContext:
     plan_lines: List[str]
     recent_lines: List[str]
     year_line: str
+    busy_lines: List[str] = field(default_factory=list)
     blocks: List[Block] = field(default_factory=list)
     events: List[Event] = field(default_factory=list)
 
@@ -78,6 +79,9 @@ def gather(store: Store, clock: LifeClock, plans: Plans, persona: Persona, now: 
         away_city=trip.city if trip else "", companions=trip.companions if trip else [],
         plan_lines=plans.describe(persona.id, day), recent_lines=recent,
         year_line=f"{years[0].label()}｜{years[0].title}：{years[0].summary}" if years else "",
+        busy_lines=[f"{clock.show(item.start)}–{clock.show(item.end)} 已经和人有约，这段时间留空，不要安排别的"
+                    for item in store.all(Appointment, persona.id, since=stamp(start), until=stamp(end))
+                    if item.status in ("agreed", "ongoing")],
         blocks=store.all(Block, persona.id, since=stamp(start), until=stamp(end)),
         events=store.all(Event, persona.id, since=stamp(start), until=stamp(end)),
     )

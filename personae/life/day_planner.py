@@ -6,7 +6,7 @@ from typing import List, Literal, Optional, Tuple
 from pydantic import Field
 
 from ..llm import Models
-from ..models import Attention, Block, BlockKind, DaySketch, Loose, PlaceKind, PlanDraft
+from ..models import Attention, Block, BlockKind, DaySketch, Loose, PlaceKind, PlanDraft, ReachKind
 from ..prompts import HOUSE_RULES, JSON_ONLY, bullet
 from .clock import LifeClock, day_label
 from .context import LifeContext, so_far
@@ -50,6 +50,14 @@ class SketchDraft(Loose):
     new_plans: List[PlanDraft] = Field(default_factory=list, max_length=2)
 
 
+class ReachOut(Loose):
+    """此刻想不想找聊天里的真人。这里只有念头，开不开口由你们的关系决定。"""
+
+    want: int = Field(default=0, ge=0, le=3)
+    kind: ReachKind = "chat"
+    thought: str = ""
+
+
 class Settlement(Loose):
     title: str
     now_line: str = Field(min_length=4)
@@ -61,6 +69,7 @@ class Settlement(Loose):
     end: str = ""
     story: bool = False
     story_reason: str = ""
+    reach_out: Optional[ReachOut] = None
 
 
 def _company_problems(context: LifeContext, label: str, company: List[str], mode: str) -> List[str]:
@@ -115,6 +124,9 @@ class DayPlanner:
 
 长期计划：
 {bullet(context.plan_lines)}
+
+已经说定的：
+{bullet(context.busy_lines)}
 
 今天已经过去的部分：
 {chr(10).join(so_far(context, clock)) or '（刚开始）'}
@@ -191,13 +203,13 @@ class DayPlanner:
     @staticmethod
     def needs_settling(block: Block) -> bool:
         """睡觉和很短的杂事照草稿过，不值得再问一次模型。"""
-        if block.kind == "sleep" or block.fixed:
+        if block.kind == "sleep" or block.fixed or block.appointment_id:
             return False
         minutes = (block.end - block.start).total_seconds() / 60
         return not (block.kind in QUICK_KINDS and minutes < QUICK_MINUTES and not block.company)
 
     async def settle(self, context: LifeContext, block: Block, following: Optional[Block], *,
-                     stories_left: int, days_since_story: int) -> Settlement:
+                     stories_left: int, days_since_story: int, people: str = "") -> Settlement:
         clock = self._clock
         if stories_left <= 0:
             story_rule = "今天不会再有意外，story 必须为 false。"
@@ -206,6 +218,11 @@ class DayPlanner:
             story_rule = (f"story：这段时间会不会冒出一件意料之外的事。{quiet}今天最多还能有 {stories_left} 次。"
                           "多数时间段是平常的，填 false；出门在外、与人见面、换了环境、夜里独处时更容易发生。"
                           "只决定有没有，不要写会是什么事。")
+        reach_rule = (
+            f"reach_out：你在聊天软件里有来往的真人（{people}）。这一刻想不想找他们？want：0 没想 / 1 想到了 / 2 想找 / 3 非找不可；"
+            "kind：chat 随便聊聊 / care 惦记着 / share 想讲件事 / invite 想约着一起做点什么；thought 一句话，写这个念头是怎么从此刻的生活里冒出来的。"
+            "多数时候是 0：忙着、正和别人在一起时很少会想。真人不是名单里的朋友，不要写进 company 和 now_line。"
+        ) if people else "reach_out 写 null。"
         latest = following.end - timedelta(minutes=15) if following is not None else block.end
         system = f"""时间走到了一段新的安排。根据今天到现在真实发生的事，决定这一段实际怎么过。
 - 可以照原计划，也可以走样：累了就不去了，前面拖了就晚一点，临时换个地方，朋友临时来不了。不要每次都走样。
@@ -213,10 +230,11 @@ class DayPlanner:
 - now_line：此刻具体在做什么，一两句话，写得出画面，不写之后会怎样。
 - end：预计几点结束，HH:MM；与原计划相同可以留空，最早 {clock.show(block.start + timedelta(minutes=15))}，最晚 {clock.show(latest)}。
 - {story_rule}
+- {reach_rule}
 {HOUSE_RULES}
 {_VOCABULARY}
 {JSON_ONLY}
-格式：{{"title": "", "now_line": "", "place": "", "place_kind": "", "company": [], "company_mode": "none", "attention": "free", "end": "", "story": false, "story_reason": ""}}"""
+格式：{{"title": "", "now_line": "", "place": "", "place_kind": "", "company": [], "company_mode": "none", "attention": "free", "end": "", "story": false, "story_reason": "", "reach_out": {{"want": 0, "kind": "chat", "thought": ""}}}}"""
         user = f"""现在：{day_label(context.day)} {clock.show(context.now)}，人在{context.here()}。
 
 角色：

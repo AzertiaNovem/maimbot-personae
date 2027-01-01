@@ -1,23 +1,26 @@
 """WebUI 页面的数据与操作。参数统一为一段 JSON 文本，由这里的模型校验。"""
 
 from datetime import date, datetime
-from typing import Any, Callable, Dict, List, Optional
+from typing import Any, Callable, Dict, List, Literal, Optional
 
 from pydantic import Field
 
+from .chat.bonds import Bonds
 from .chat.injection import current_block
+from .chat.streams import Streams
 from .genesis.builder import Builder
 from .genesis.interview import (
     CORE_QUESTIONS, ask_next, collect_facts, compose_dossier, missing_answers, validate_birth,
 )
 from .jobs import Jobs, Progress
+from .life.appointments import Appointments
 from .life.clock import LifeClock
 from .life.engine import LifeEngine
 from .life.plans import Plans
 from .llm import Models
 from .models import (
-    Block, DaySketch, Dossier, Event, FollowUp, Friend, FriendSketch, LifeMoment, Loose, LongPlan, Persona,
-    PeriodRecord, Photo, PlanDraft, YearRecord, stamp,
+    Appointment, Block, Bond, DaySketch, Dossier, Event, FollowUp, Friend, FriendSketch, LifeMoment, Loose, LongPlan,
+    Meeting, Persona, PeriodRecord, Photo, PlanDraft, YearRecord, stamp,
 )
 from .photos import PhotoStudio
 from .store import Store
@@ -84,9 +87,21 @@ class PlanSave(PersonaRef):
     draft: PlanDraft
 
 
+class BondSave(RecordRef):
+    """只收用户能写的部分；从聊天里看出来的由观察更新。"""
+
+    name: str = ""
+    relation: str = ""
+    notes: str = ""
+    boundaries: str = ""
+    tempo: Literal["自动", "很少", "偶尔", "经常", "随时"] = "自动"
+    meeting: Meeting = "online"
+
+
 class PageService:
     def __init__(self, ctx: Any, store: Store, models: Models, jobs: Jobs, clock: LifeClock, plans: Plans,
-                 engine: LifeEngine, photos: PhotoStudio, conflicts: Callable[[], List[str]]) -> None:
+                 engine: LifeEngine, photos: PhotoStudio, bonds: Bonds, appointments: Appointments, streams: Streams,
+                 conflicts: Callable[[], List[str]]) -> None:
         self._ctx = ctx
         self._store = store
         self._models = models
@@ -95,6 +110,9 @@ class PageService:
         self._plans = plans
         self._engine = engine
         self._photos = photos
+        self._bonds = bonds
+        self._appointments = appointments
+        self._streams = streams
         self._conflicts = conflicts
         self._builder = Builder(store, models, self._today)
 
@@ -437,4 +455,53 @@ class PageService:
             raise ValueError("这个计划已经结束了")
         plan.status, plan.note = "cancelled", "在页面上取消"
         self._store.put(plan)
+        return {"ok": True}
+
+    # ------------------------------------------------ 你们
+
+    async def bonds(self, persona_id: str) -> Dict[str, Any]:
+        self._store.need(Persona, persona_id)
+        titles = {item["session_id"]: item.get("group_name") or item.get("user_cardname") or item.get("user_nickname") or item["session_id"]
+                  for item in await self._streams.refresh()}
+        welcome = self._bonds.welcome(persona_id)
+        dates = self._store.all(Appointment, persona_id)[::-1]
+        return {"bonds": [
+            {**bond.model_dump(mode="json", exclude={"reached"}), "title": titles.get(bond.stream_id, bond.stream_id), "pace": bond.pace(),
+             "dates": [{"id": item.id, "text": self._appointments.describe(item), "status": item.status, "by": item.proposed_by}
+                       for item in dates if item.stream_id == bond.stream_id][:12]}
+            for bond in welcome]}
+
+    def _bond(self, ref: RecordRef) -> Bond:
+        bond = self._store.need(Bond, ref.id)
+        if bond.persona_id != ref.persona_id:
+            raise LookupError("这段关系属于另一个角色")
+        return bond
+
+    def save_bond(self, payload: str) -> Dict[str, Any]:
+        data = BondSave.model_validate_json(payload)
+        bond = self._bond(data)
+        for name in ("name", "relation", "notes", "boundaries", "tempo", "meeting"):
+            setattr(bond, name, getattr(data, name))
+        self._store.put(bond)
+        return {"ok": True}
+
+    def observe(self, payload: str) -> Dict[str, Any]:
+        data = RecordRef.model_validate_json(payload)
+        persona = self._idle(data.persona_id)
+        bond = self._bond(data)
+
+        async def body(progress: Progress) -> None:
+            progress.report("重读你们最近的聊天", 0, 1)
+            if not await self._bonds.observe(persona, bond, self._clock.now()):
+                raise ValueError("最近一个月聊得还太少，看不出什么")
+            progress.report("看明白了", 1, 1)
+
+        return self._jobs.start(persona.id, "observe", "了解你们怎么相处", body)
+
+    def cancel_date(self, payload: str) -> Dict[str, Any]:
+        data = RecordRef.model_validate_json(payload)
+        item = self._store.need(Appointment, data.id)
+        if item.persona_id != data.persona_id or item.status not in ("proposed", "agreed"):
+            raise ValueError("这个约已经不作数了")
+        self._appointments.decline(item)
         return {"ok": True}

@@ -6,9 +6,11 @@ from typing import Any, Dict
 import re
 
 from personae_plugin.personae.chat.absence import Absence
+from personae_plugin.personae.chat.bonds import Bonds
 from personae_plugin.personae.chat.injection import Injection
-from personae_plugin.personae.chat.sharing import Sharing
+from personae_plugin.personae.chat.outreach import Outreach
 from personae_plugin.personae.chat.streams import Streams
+from personae_plugin.personae.life.appointments import Appointments
 from personae_plugin.personae.life.engine import LifeEngine
 from personae_plugin.personae.life.plans import Plans
 from personae_plugin.personae.life.retention import Retention
@@ -40,8 +42,8 @@ DAY = [
 ]
 
 
-def settled(story_titles=()):
-    """照原计划落实；标题在 story_titles 里的那段会有故事。"""
+def settled(story_titles=(), reach=None):
+    """照原计划落实；标题在 story_titles 里的那段会有故事，在 reach 里的那段会想起聊天里的人。"""
 
     def answer(_system: str, user: str) -> Dict[str, Any]:
         title, kind = re.search(r"原本的安排：\S+ (.+?)（(\w+)，", user).groups()
@@ -49,7 +51,7 @@ def settled(story_titles=()):
         return {"title": title, "now_line": f"正在{title}，手边有杯凉掉的茶", "place": "某处", "place_kind": "文娱场所",
                 "company": company, "company_mode": "in_person" if company else "none",
                 "attention": "away" if kind == "social" else "glance" if title == "上课" else "free",
-                "story": title in story_titles}
+                "story": title in story_titles, "reach_out": (reach or {}).get(title)}
 
     return answer
 
@@ -85,6 +87,23 @@ def digest(_system: str, _user: str) -> Dict[str, Any]:
             "moments": [{"when": "十二月", "did": "看展"}]}
 
 
+def speak(_system: str, user: str) -> Dict[str, Any]:
+    """总是想开口，说的就是冒出来的那个念头。"""
+    return {"reach": True, "kind": "chat", "message": user.split("冒出的念头")[1].split("：", 1)[1].splitlines()[0], "reason": "想说"}
+
+
+def observed(_system: str, _user: str) -> Dict[str, Any]:
+    return {"name": "阿明", "relation": "常聊天的网友", "pattern": "对方常在晚上先开口，爱开玩笑，接话很快。", "tempo": "偶尔", "enjoys": ["一起看电影"]}
+
+
+def invite(**changes):
+    def answer(_system: str, _user: str) -> Dict[str, Any]:
+        date = {"activity": "同时看《千与千寻》", "day": "2026-12-28", "start": "20:00", "end": "22:00", "meeting": "online", **changes}
+        return {"reach": True, "kind": "invite", "message": "晚上一起看部片吧", "invitation": date}
+
+    return answer
+
+
 class Life:
     def __init__(self, store, clock, hand, config) -> None:
         self.host = FakeHost()
@@ -92,18 +111,22 @@ class Life:
         self.models.answers = {
             "SketchDraft": lambda _s, _u: sketch(DAY, "with_friend"), "Settlement": settled(), "EventSeed": seed,
             "Weave": woven(), "DayDigest": digest, "GapDigest": digest, "MonthDigest": digest, "YearDigest": self.year,
+            "Decision": speak, "Observation": observed,
         }
         self.store, self.hand, self.clock, self.config = store, hand, clock, config
         self.plans = Plans(store)
         config.photos.provider = "art_journal"
         streams = Streams(self.host, lambda: config)
         self.absence = Absence(self.host, streams, lambda: config, Random(3))
-        self.sharing = Sharing(self.host, store, clock, self.absence, lambda: config)
+        self.streams = streams
+        self.bonds = Bonds(self.host, store, self.models, streams, lambda: config)
+        self.appointments = Appointments(store, clock)
+        self.outreach = Outreach(self.host, store, clock, self.absence, self.bonds, self.appointments, self.models, lambda: config)
         self.photos = PhotoStudio(self.host, store, store_folder(store), lambda: config.photos)
         self.recall = Recall(store)
         self.injection = Injection(store, clock, self.recall)
         self.retention = Retention(store, clock, Random(1))
-        self.engine = LifeEngine(store, self.models, clock, self.plans, self.photos, self.absence, self.sharing,
+        self.engine = LifeEngine(store, self.models, clock, self.plans, self.photos, self.absence, self.bonds, self.outreach,
                                  lambda: config, Random(5))
 
     @staticmethod

@@ -8,7 +8,7 @@ import pytest
 import personae_plugin
 from personae_plugin.personae.chat.injection import Injection
 from personae_plugin.personae.chat.streams import Streams
-from personae_plugin.personae.models import Block, LongPlan, Photo
+from personae_plugin.personae.models import Appointment, Block, LongPlan, Photo
 
 from life_kit import Life, settled
 
@@ -29,6 +29,7 @@ def plugin(store, clock, hand, config, persona):
     made._recall, made._retention, made._absence = life.recall, life.retention, life.absence
     made._streams, made._photos, made._engine = Streams(life.host, lambda: config), life.photos, life.engine
     made._injection = Injection(store, clock, life.recall)
+    made._bonds, made._appointments, made._outreach = life.bonds, life.appointments, life.outreach
     yield made
     del type(made).config
 
@@ -103,3 +104,36 @@ async def test_photo_is_sent_only_once_it_exists(plugin, store, persona):
     sent = await plugin.send_life_photo(photo.id, stream_id="private-1")
     assert sent["success"] and life.host.images[0][0] == "private-1"
     assert store.all(Block, persona.id)
+
+
+async def test_user_can_invite_the_bot_and_change_their_mind(plugin, store, persona):
+    await plugin.life.run_until("2026-12-28T13:10")
+    busy = await plugin.agree_to_meet("看电影", "2026-12-28", "19:30", "21:00", stream_id="private-1")
+    assert not busy["success"] and "看展" in busy["content"]
+    made = await plugin.agree_to_meet("看电影", "2026-12-28", "22:15", "23:45", stream_id="private-1")
+    assert made["success"]
+    item = store.all(Appointment, persona.id)[0]
+    assert item.status == "agreed" and item.id in made["content"]
+    elsewhere = await plugin.answer_invitation(item.id, "decline", stream_id="group-1")
+    assert not elsewhere["success"], "别的聊天动不了这个约"
+    moved = await plugin.answer_invitation(item.id, "change", "2026-12-28", "22:30", "23:30", stream_id="private-1")
+    assert moved["success"] and "22:30–23:30" in moved["content"]
+    kept = [block for block in store.all(Block, persona.id) if block.appointment_id]
+    assert [plugin._clock.show(block.start) for block in kept] == ["22:30"]
+    await plugin.answer_invitation(item.id, "decline", stream_id="private-1")
+    assert store.need(Appointment, item.id).status == "declined"
+    assert not [block for block in store.all(Block, persona.id) if block.appointment_id]
+
+
+async def test_relationship_reaches_only_its_own_chat(plugin, store, persona, config):
+    config.sharing.stream_ids = ["private-1"]
+    bond = plugin._bonds.ensure(persona.id, "private-1")
+    bond.notes = "互相叫外号"
+    store.put(bond)
+    await plugin.life.run_until("2026-12-28T13:10")
+
+    async def note(session):
+        result = await plugin.on_planner_request(**{**PLANNER, "session_id": session})
+        return result["modified_kwargs"]["items"][-1]["parts"][0]["text"]
+
+    assert "互相叫外号" in await note("private-1") and "互相叫外号" not in await note("group-1")

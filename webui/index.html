@@ -149,7 +149,7 @@ const select = (value, options, props) => h('select', {class: 'maibot-select', .
 
 // ---------------------------------------------------------------- 状态与导航
 
-const TABS = {interview: '访谈', timeline: '年表', friends: '朋友', today: '今天', events: '见闻', plans: '计划'};
+const TABS = {interview: '访谈', timeline: '年表', friends: '朋友', today: '今天', events: '见闻', plans: '计划', bonds: '你们'};
 const state = {overview: null, id: '', tab: 'interview', page: 0, ticket: 0};
 let poll = 0;
 
@@ -530,7 +530,39 @@ async function plansView() {
       }), 'maibot-button-primary'))));
 }
 
-const VIEWS = {interview: interviewView, timeline: timelineView, friends: friendsView, today: todayView, events: eventsView, plans: plansView};
+// ---------------------------------------------------------------- 你们
+
+const TEMPO = {自动: '自动，看你们平时怎么聊', 很少: '很少：一天最多一次，非说不可才开口', 偶尔: '偶尔：一天最多两次', 经常: '经常：一天最多四次', 随时: '随时：想到就说，一天最多八次'};
+const MEETING = {online: '只在线上一起做', in_story: '也可以在故事里见面（在聊天里演）'};
+const DATE_STATUS = {proposed: '等答复', agreed: '说定了', ongoing: '正在进行', done: '一起过了', declined: '没约成', expired: '没等到答复', missed: '错过了', broken: '它失约了'};
+
+async function bondsView() {
+  const [data, {job}] = [await query('bonds', {persona_id: state.id}), await query('job', {persona_id: state.id})];
+  if (running(job)) later(3000);
+  if (!data.bonds.length) return h('section', {class: 'panel stack'}, h('h2', {}, '还没有可以主动找的人'),
+    h('p', {class: 'prose'}, '到插件设置的「主动找人 → 可以主动找谁」里选择聊天。选中以后，它会读你们最近一个月的聊天，了解平时怎么相处，再按这个分寸主动说话、讲见闻、约着一起做点什么。'));
+  return h('div', {class: 'stack'}, progress(job), data.bonds.map(bond => {
+    const nodes = {name: input(bond.name, {placeholder: bond.seen_name}), relation: input(bond.relation, {placeholder: bond.seen_relation}), notes: area(bond.notes), boundaries: area(bond.boundaries, {rows: 2}),
+      tempo: select(bond.tempo, TEMPO), meeting: select(bond.meeting, MEETING)};
+    return h('section', {class: 'panel stack'},
+      h('div', {class: 'row between'}, h('h2', {}, bond.title), h('span', {class: 'muted small'}, `现在的节奏：${bond.pace}`)),
+      bond.seen_pattern
+        ? h('div', {class: 'tight'}, h('strong', {}, '它看出来的相处方式'), h('p', {class: 'prose'}, [bond.seen_relation, bond.seen_pattern].filter(Boolean).join('。')),
+          bond.enjoys.length ? h('span', {class: 'muted small'}, `适合一起做：${bond.enjoys.join('、')}`) : '')
+        : h('p', {class: 'muted'}, bond.observed_at ? '最近聊得还太少，它还拿不准怎么和你相处，会先保守一些。' : '它还没有读过你们的聊天。'),
+      h('div', {class: 'fields'}, field('怎么称呼', nodes.name), field('你是它的谁', nodes.relation), field('你们平时怎么相处', nodes.notes, {wide: true, hint: '写在这里的以你为准，优先于它自己看出来的'}),
+        field('绝对不要', nodes.boundaries, {wide: true, hint: '例如：上班时间别找我'}), field('多久主动一次', nodes.tempo), field('一起做的事', nodes.meeting)),
+      h('div', {class: 'row'}, button('保存', doing(async () => {
+        await act('save_bond', {id: bond.id, ...Object.fromEntries(Object.entries(nodes).map(([key, node]) => [key, node.value.trim()]))}); await show(); toast('存好了');
+      }), 'maibot-button-primary'), button('重新看看我们的聊天', doing(async () => { await act('observe', {id: bond.id}); await show(); }), '', {disabled: running(job)})),
+      bond.dates.length ? h('div', {class: 'tight'}, h('strong', {}, '你们的约'), bond.dates.map(item => h('div', {class: 'row between'},
+        h('span', {}, item.text), h('div', {class: 'row'}, badge(DATE_STATUS[item.status]), ['proposed', 'agreed'].includes(item.status) &&
+          button('取消', doing(async () => { await act('cancel_date', {id: item.id}); await show(); })))))) : '',
+      bond.shared.length ? h('div', {class: 'tight'}, h('strong', {}, '一起经历过'), bond.shared.slice(-8).reverse().map(line => h('span', {class: 'small'}, line))) : '');
+  }), h('p', {class: 'muted small'}, '这里的内容只在对应的聊天里使用，不会写进它的履历和日记，也不会在别的聊天里提起。'));
+}
+
+const VIEWS = {interview: interviewView, timeline: timelineView, friends: friendsView, today: todayView, events: eventsView, plans: plansView, bonds: bondsView};
 
 await maibot.ready;
 await refreshOverview();

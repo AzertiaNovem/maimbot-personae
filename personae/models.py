@@ -12,6 +12,9 @@ BlockKind = Literal["sleep", "meal", "duty", "chore", "leisure", "social", "trav
 Attention = Literal["free", "glance", "away"]
 Presence = Literal["in_person", "online"]
 Channel = Literal["online", "offline", "both"]
+Tempo = Literal["很少", "偶尔", "经常", "随时"]
+Meeting = Literal["online", "in_story"]
+ReachKind = Literal["chat", "care", "share", "invite"]
 
 
 def new_id(prefix: str) -> str:
@@ -226,6 +229,7 @@ class Block(Record):
     story_note: str = ""
     note: str = Field(default="", description="改动、取消的原因")
     fixed: bool = Field(default=False, description="已经定好，到点不再重新拿主意")
+    appointment_id: str = Field(default="", description="与聊天里的人有约；内容是私事，不写进这里")
 
     def sort_key(self) -> str:
         return stamp(self.start)
@@ -323,6 +327,7 @@ class Event(Record):
     closeness: List[ClosenessChange] = Field(default_factory=list, description="事情结束时才生效")
     plan_drafts: List[PlanDraft] = Field(default_factory=list, description="事情结束时才定下")
     offered: List[str] = Field(default_factory=list, description="已向哪些聊天提起")
+    weighed: List[str] = Field(default_factory=list, description="想过要不要提、最后没提的聊天")
 
     def sort_key(self) -> str:
         return stamp(self.start)
@@ -406,3 +411,59 @@ class StayDecision(Record):
 
     def sort_key(self) -> str:
         return stamp(self.at)
+
+
+# ---------------------------------------------------------------- 与聊天里的人
+
+
+class Bond(Record):
+    """角色与某个聊天对象的相处。只在那个聊天里用，不进入履历、日记和别的聊天。"""
+
+    KIND: ClassVar[str] = "bond"
+
+    stream_id: str
+    # 用户写的，观察不会改动
+    name: str = Field(default="", description="怎么称呼对方")
+    relation: str = ""
+    notes: str = Field(default="", description="平时怎么相处")
+    boundaries: str = Field(default="", description="不要做的事")
+    tempo: Literal["自动", "很少", "偶尔", "经常", "随时"] = "自动"
+    meeting: Meeting = Field(default="online", description="一起做的事只在线上，还是也可以在故事里见面")
+    # 从聊天里看出来的
+    seen_name: str = ""
+    seen_relation: str = ""
+    seen_pattern: str = ""
+    seen_tempo: Tempo = "偶尔"
+    enjoys: List[str] = Field(default_factory=list, description="适合一起做的事")
+    observed_at: Optional[datetime] = None
+    # 往来
+    shared: List[str] = Field(default_factory=list, description="一起经历过的事，新的在后")
+    reached: List[datetime] = Field(default_factory=list, description="最近几次主动开口的时刻")
+    unanswered: int = Field(default=0, description="连续几次主动开口没有等到回音")
+
+    def sort_key(self) -> str:
+        return self.stream_id
+
+    def called(self) -> str:
+        return self.name or self.seen_name or "对方"
+
+    def pace(self) -> Tempo:
+        return self.seen_tempo if self.tempo == "自动" else self.tempo
+
+
+class Appointment(Record):
+    """与聊天里的人约好一起做的事。"""
+
+    KIND: ClassVar[str] = "appointment"
+
+    stream_id: str
+    activity: str
+    start: datetime
+    end: datetime
+    meeting: Meeting = "online"
+    proposed_by: Literal["bot", "user"] = "bot"
+    status: Literal["proposed", "agreed", "ongoing", "done", "declined", "expired", "missed", "broken"] = "proposed"
+    block_id: str = ""
+
+    def sort_key(self) -> str:
+        return stamp(self.start)

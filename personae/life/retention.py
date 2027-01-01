@@ -5,7 +5,7 @@ from datetime import datetime, timedelta
 from random import Random, SystemRandom
 from typing import List, Literal, Optional
 
-from ..models import Block, Event, Friend, Photo, StayDecision, stamp
+from ..models import Appointment, Block, Event, Friend, Photo, StayDecision, stamp
 from ..store import Store
 from .clock import LifeClock
 
@@ -54,7 +54,9 @@ class Retention:
         now = self._clock.now()
         start, end = self._clock.bounds(self._clock.day_of(now))
         blocks = self._store.all(Block, persona_id, since=stamp(start), until=stamp(end))
-        block = self._in_question(blocks, now, about)
+        # 与对方自己的约不算“要离开去做的事”。
+        ours = {item.id for item in self._store.all(Appointment, persona_id) if item.stream_id == stream_id}
+        block = self._in_question([item for item in blocks if item.appointment_id not in ours], now, about)
         if block is None:
             return Verdict("nothing_planned", None)
         urgency = max(0, min(EMERGENCY, urgency))

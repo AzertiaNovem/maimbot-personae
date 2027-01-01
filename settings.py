@@ -9,7 +9,7 @@ class PluginSection(PluginConfigBase):
     __ui_label__ = "插件"
     __ui_order__ = 0
 
-    config_version: str = Field(default="1.0.0", description="配置版本")
+    config_version: str = Field(default="1.1.0", description="配置版本")
     enabled: bool = Field(default=True, description="是否启用插件", json_schema_extra={"label": "启用"})
 
 
@@ -71,15 +71,12 @@ class RetentionSection(PluginConfigBase):
 
 
 class SharingSection(PluginConfigBase):
-    __ui_label__ = "主动分享"
+    __ui_label__ = "主动找人"
     __ui_order__ = 5
 
-    stream_ids: List[str] = Field(default_factory=list, description="愿意主动讲见闻的聊天", json_schema_extra={
-        "label": "分享给谁", "x-widget": "chat-stream", "hint": "留空则从不主动开口，被问到时仍会讲。"})
-    daily_limit: int = Field(default=2, ge=0, le=10, description="每天最多主动分享几件事",
-                             json_schema_extra={"label": "每日上限"})
-    min_gap_minutes: int = Field(default=120, ge=10, le=1440, description="两次分享的最短间隔",
-                                 json_schema_extra={"label": "最短间隔（分钟）"})
+    stream_ids: List[str] = Field(default_factory=list, description="可以主动去找的聊天", json_schema_extra={
+        "label": "可以主动找谁", "x-widget": "chat-stream",
+        "hint": "留空则从不主动开口。选中后会读最近一个月的聊天来了解你们怎么相处，多久找一次、能不能约，在“人间履历 → 你们”里调整。"})
     quiet_start: str = Field(default="23:30", description="从几点起不再主动开口", json_schema_extra={"label": "安静开始"})
     quiet_end: str = Field(default="08:00", description="几点后可以主动开口", json_schema_extra={"label": "安静结束"})
 
